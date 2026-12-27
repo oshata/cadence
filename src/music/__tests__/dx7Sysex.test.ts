@@ -9,8 +9,8 @@ import {
 } from '../../audio/dx7Sysex';
 
 describe('dx7Sysex', () => {
-  it('verifies all 9 starter patches (including JRPG pack) have valid 163-byte framing and checksums', () => {
-    expect(STARTER_DX7_PATCHES.length).toBe(9);
+  it('verifies all 15 starter patches (including JRPG & Vaporwave packs) have valid 163-byte framing and checksums', () => {
+    expect(STARTER_DX7_PATCHES.length).toBe(15);
     const names = STARTER_DX7_PATCHES.map((p) => p.name);
     expect(names).toContain('CRYS BELL');
     expect(names).toContain('CELT HARP');

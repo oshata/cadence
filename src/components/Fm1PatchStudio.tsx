@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { auditionDx7Voice, stopDx7Audition } from '../audio/dx7PreviewSynth';
 import {
   STARTER_DX7_PATCHES,
   getDx7AlgorithmInfo,
@@ -19,6 +20,7 @@ interface Fm1PatchStudioProps {
   onSelectOutput: (id: string) => void;
   onSendSysex: (bytes: Uint8Array) => { ok: boolean; error?: string };
   onSendProgramChange: (bankIndex: number, programNumber: number) => boolean;
+  onPlaybackNotesChange?: (midis: number[]) => void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -48,9 +50,11 @@ export function Fm1PatchStudio({
   onSelectOutput,
   onSendSysex,
   onSendProgramChange,
+  onPlaybackNotesChange,
   onAnnounce,
 }: Fm1PatchStudioProps) {
   const [subView, setSubView] = useState<'library' | 'editor'>('library');
+  const [patchCategory, setPatchCategory] = useState<'all' | 'vaporwave' | 'keys-jrpg'>('all');
   const [bankIndex, setBankIndex] = useState(0);
   const [programNumber, setProgramNumber] = useState(0);
   const [loadedSysex, setLoadedSysex] = useState<ParsedDx7Sysex | null>(null);
@@ -62,9 +66,19 @@ export function Fm1PatchStudio({
 
   useEffect(() => {
     return () => {
+      stopDx7Audition();
       if (sendDebounceRef.current !== null) window.clearTimeout(sendDebounceRef.current);
     };
   }, []);
+
+  const handleAuditionVoice = (voice: Dx7Voice) => {
+    auditionDx7Voice(voice, onPlaybackNotesChange);
+    setFeedback({
+      kind: 'info',
+      text: `Auditioning "${voice.name}" (Alg ${voice.algorithm}) in browser FM synth.`,
+    });
+    onAnnounce(`Auditioning ${voice.name}`);
+  };
 
   const handleEnableSysex = async () => {
     const ok = await onEnableSysex();
@@ -194,15 +208,59 @@ export function Fm1PatchStudio({
         {subView === 'library' ? (
           <div className="section-stack">
             <div className="field-block">
-              <span className="field-label">1. Starter DX7 Keys &amp; JRPG Pack (9 Patches)</span>
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">
+                  1. Starter DX7 Pack ({STARTER_DX7_PATCHES.length} Patches · Browser Audition + USB SysEx)
+                </span>
+                <div className="sub-switcher" role="group" aria-label="Filter DX7 starter patches">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={patchCategory === 'all'}
+                    onClick={() => setPatchCategory('all')}
+                  >
+                    All ({STARTER_DX7_PATCHES.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={patchCategory === 'vaporwave'}
+                    onClick={() => setPatchCategory('vaporwave')}
+                  >
+                    Vaporwave &amp; 80s (6)
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={patchCategory === 'keys-jrpg'}
+                    onClick={() => setPatchCategory('keys-jrpg')}
+                  >
+                    Keys &amp; JRPG (9)
+                  </button>
+                </div>
+              </div>
               <div className="progression-presets">
-                {STARTER_DX7_PATCHES.map((voice) => (
+                {STARTER_DX7_PATCHES.filter((v) =>
+                  patchCategory === 'all'
+                    ? true
+                    : patchCategory === 'vaporwave'
+                      ? v.index >= 9
+                      : v.index < 9,
+                ).map((voice) => (
                   <div key={voice.name} className="preset-card syx-card">
                     <span className="preset-genre">
                       Alg {voice.algorithm} · FB {voice.feedback}
                     </span>
                     <span className="preset-name">{voice.name}</span>
                     <div className="controls-row" style={{ marginBlockStart: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleAuditionVoice(voice)}
+                        aria-label={`Audition ${voice.name} in browser`}
+                      >
+                        ▶ Hear
+                      </button>
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -212,7 +270,7 @@ export function Fm1PatchStudio({
                       </button>
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-sm"
                         onClick={() => {
                           setEditingVoice(voice);
                           setSubView('editor');
@@ -352,6 +410,13 @@ export function Fm1PatchStudio({
                   />
                   <span>Live Auto-Send edits to FM-1 (USB SysEx)</span>
                 </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => handleAuditionVoice(editingVoice)}
+                >
+                  ▶ Audition Edit
+                </button>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"

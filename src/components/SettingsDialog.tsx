@@ -18,6 +18,10 @@ interface SettingsDialogProps {
   onAutoOctaveFollowChange: (val: boolean) => void;
   rolledChordGrace: boolean;
   onRolledChordGraceChange: (val: boolean) => void;
+  autoAdvance: boolean;
+  onAutoAdvanceChange: (val: boolean) => void;
+  midiShortcutsEnabled: boolean;
+  onMidiShortcutsEnabledChange: (val: boolean) => void;
   synthEnabled: boolean;
   onSynthEnabledChange: (val: boolean) => void;
   midiSupported: boolean;
@@ -57,6 +61,10 @@ export function SettingsDialog({
   onAutoOctaveFollowChange,
   rolledChordGrace,
   onRolledChordGraceChange,
+  autoAdvance,
+  onAutoAdvanceChange,
+  midiShortcutsEnabled,
+  onMidiShortcutsEnabledChange,
   synthEnabled,
   onSynthEnabledChange,
   midiSupported,
@@ -249,6 +257,26 @@ export function SettingsDialog({
             />
             <span>
               Rolled-chord grace window (220ms) — lets you roll 3–4 note chords cleanly on compact keys
+            </span>
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={autoAdvance}
+              onChange={(e) => onAutoAdvanceChange(e.target.checked)}
+            />
+            <span>
+              Hands-free Auto-Advance — automatically loads the next Sight-Reading phrase, quiz prompt, or lesson
+            </span>
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={midiShortcutsEnabled}
+              onChange={(e) => onMidiShortcutsEnabledChange(e.target.checked)}
+            />
+            <span>
+              MIDI Hardware Shortcuts — double-tap Sustain pedal for Next/Restart; hold lowest 2 keys for Play/Pause
             </span>
           </label>
           <label className="checkbox-row">

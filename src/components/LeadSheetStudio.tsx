@@ -11,7 +11,9 @@ import {
   parseLeadSheet,
 } from '../music/leadSheet';
 import type { ResolvedProgressionStep } from '../music/progressions';
+import { buildShareUrl } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
+import { ShareLinkButton } from './ShareLinkButton';
 
 export interface IncomingLeadSheet {
   text: string;
@@ -277,31 +279,49 @@ export function LeadSheetStudio({
           </p>
 
           {onPracticeAsSong && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={parsed.flatSteps.length === 0}
-              onClick={() => {
-                stop();
-                const activeTpl = LEAD_SHEET_TEMPLATES.find((t) => t.id === templateId);
-                const song = progressionToSongDef({
-                  title: activeTpl?.title ?? 'Lead Sheet',
-                  keyLabel: parsed.flatSteps[0]?.symbol ?? 'Custom',
-                  bpm,
-                  patternId,
-                  steps: parsed.flatSteps.map((st) => ({
-                    symbol: st.symbol,
-                    bassMidi: st.bassMidi,
-                    rhMidis: st.rhMidis,
-                    beats: st.beats,
-                  })),
-                });
-                onPracticeAsSong(song);
-                onAnnounce(`Opened ${song.title} in Songs Studio`);
-              }}
-            >
-              Practice Pattern in Songs →
-            </button>
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={parsed.flatSteps.length === 0}
+                onClick={() => {
+                  stop();
+                  const activeTpl = LEAD_SHEET_TEMPLATES.find((t) => t.id === templateId);
+                  const song = progressionToSongDef({
+                    title: activeTpl?.title ?? 'Lead Sheet',
+                    keyLabel: parsed.flatSteps[0]?.symbol ?? 'Custom',
+                    bpm,
+                    patternId,
+                    steps: parsed.flatSteps.map((st) => ({
+                      symbol: st.symbol,
+                      bassMidi: st.bassMidi,
+                      rhMidis: st.rhMidis,
+                      beats: st.beats,
+                    })),
+                  });
+                  onPracticeAsSong(song);
+                  onAnnounce(`Opened ${song.title} in Songs Studio`);
+                }}
+              >
+                Practice Pattern in Songs →
+              </button>
+              <ShareLinkButton
+                label="Share Chart"
+                disabled={parsed.flatSteps.length === 0}
+                getShareUrl={() => {
+                  const activeTpl = LEAD_SHEET_TEMPLATES.find((t) => t.id === templateId);
+                  return buildShareUrl({
+                    v: 1,
+                    kind: 'leadsheet',
+                    title: activeTpl?.title ?? 'Shared Lead Sheet',
+                    text: chartText,
+                    bpm,
+                    beatsPerBar,
+                  });
+                }}
+                onCopied={() => onAnnounce('Copied Lead Sheet share link')}
+              />
+            </div>
           )}
         </aside>
       </div>

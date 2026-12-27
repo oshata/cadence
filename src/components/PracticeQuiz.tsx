@@ -48,6 +48,8 @@ interface PracticeQuizProps {
   practiceNotes?: ReadonlySet<number>;
   onConsumeRolledNotes?: () => void;
   lastPressedMidi: { midi: number; seq: number } | null;
+  autoAdvance?: boolean;
+  hardwareNextSeq?: number;
   stats: QuizStats;
   srsDeck: readonly SrsCard[];
   dailyLog: DailyPracticeLog;
@@ -63,6 +65,8 @@ export function PracticeQuiz({
   practiceNotes,
   onConsumeRolledNotes,
   lastPressedMidi,
+  autoAdvance = true,
+  hardwareNextSeq = 0,
   stats,
   srsDeck,
   dailyLog,
@@ -106,17 +110,27 @@ export function PracticeQuiz({
   const phraseDoneRef = useRef(false);
 
   const lastHandledSeqRef = useRef(0);
+  const lastHwNextRef = useRef(hardwareNextSeq);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
   const answeredRef = useRef(false);
   const progPlayTimerRef = useRef<number | null>(null);
 
+  const clearAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }, []);
+
   const stopProgPreview = useCallback(() => {
+    clearAutoAdvance();
     if (progPlayTimerRef.current !== null) {
       window.clearTimeout(progPlayTimerRef.current);
       progPlayTimerRef.current = null;
     }
     pianoEngine.releaseAll();
     onPlaybackNotesChange([]);
-  }, [onPlaybackNotesChange]);
+  }, [clearAutoAdvance, onPlaybackNotesChange]);
 
   useEffect(() => {
     return () => {
@@ -316,8 +330,14 @@ export function PracticeQuiz({
       setMessage(`Spot on! You played ${question.fullName} (${question.symbol}).`);
       onRecordResult(true, nextStreak);
       onAnnounce(`Correct! ${question.fullName}`);
+      if (autoAdvance) {
+        clearAutoAdvance();
+        autoAdvanceTimerRef.current = window.setTimeout(() => {
+          loadNewQuestion('play-chord', difficulty, false);
+        }, 950);
+      }
     }
-  }, [effectiveNotes, onAnnounce, onConsumeRolledNotes, onRecordResult, practiceMode, question, streak]);
+  }, [autoAdvance, clearAutoAdvance, difficulty, effectiveNotes, loadNewQuestion, onAnnounce, onConsumeRolledNotes, onRecordResult, practiceMode, question, streak]);
 
   // Evaluate Sight-Reading Phrase note-by-note
   useEffect(() => {
@@ -341,8 +361,25 @@ export function PracticeQuiz({
         const nextStreak = streak + 1;
         setStreak(nextStreak);
         onRecordResult(true, nextStreak);
-        setMessage(`Phrase complete! All ${phrase.notes.length} notes played in ${phrase.keyDef.label}.`);
+        setMessage(
+          autoAdvance
+            ? `Phrase complete! Loading next ${phrase.keyDef.label} phrase…`
+            : `Phrase complete! All ${phrase.notes.length} notes played in ${phrase.keyDef.label}.`,
+        );
         onAnnounce('Sight-reading phrase complete!');
+        if (autoAdvance) {
+          clearAutoAdvance();
+          autoAdvanceTimerRef.current = window.setTimeout(() => {
+            setPhrase(generateSightReadingPhrase(phraseKeyId, phraseClef, phraseLength, Math.random, phraseTier));
+            setPhraseCursor(0);
+            setPhraseHint(false);
+            setPhraseWrongMidi(null);
+            phrasePromptAtRef.current = Date.now();
+            setStatus('pending');
+            setMessage('');
+            phraseDoneRef.current = false;
+          }, 950);
+        }
       } else {
         setMessage(`✓ ${target.label}! Next note highlighted on the staff.`);
       }
@@ -385,6 +422,12 @@ export function PracticeQuiz({
       setMessage(`Correct! That note is ${question.targetLabel}.`);
       onRecordResult(true, nextStreak);
       onAnnounce(`Correct! ${question.targetLabel}`);
+      if (autoAdvance) {
+        clearAutoAdvance();
+        autoAdvanceTimerRef.current = window.setTimeout(() => {
+          loadNewQuestion('read-staff', difficulty, false);
+        }, 950);
+      }
     } else if (result === 'wrong-octave') {
       setStatus('wrong-octave');
       setMessage(
@@ -488,6 +531,7 @@ export function PracticeQuiz({
     nextLen = phraseLength,
     nextTier = phraseTier,
   ) => {
+    clearAutoAdvance();
     setPhraseKeyId(nextKey);
     setPhraseClef(nextClef);
     setPhraseLength(nextLen);
@@ -501,6 +545,27 @@ export function PracticeQuiz({
     setMessage('');
     phraseDoneRef.current = false;
   };
+
+  // Hands-free MIDI shortcut (pedal double-tap / corner keys) advances to next prompt
+  useEffect(() => {
+    if (hardwareNextSeq === 0 || hardwareNextSeq === lastHwNextRef.current) return;
+    lastHwNextRef.current = hardwareNextSeq;
+    if (practiceMode === 'phrases') {
+      regeneratePhrase();
+    } else if (practiceMode === 'srs') {
+      if (currentCard && (srsRevealed || srsMatched)) {
+        onReviewCard(currentCard.id, 'good');
+        setSrsMatched(false);
+        setSrsRevealed(false);
+        setSrsHint(0);
+      } else {
+        setSrsRevealed(true);
+      }
+    } else {
+      loadNewQuestion(practiceMode, difficulty, practiceMode.startsWith('ear-'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hardwareNextSeq]);
 
   const switchMode = (next: PracticeTabMode) => {
     setPracticeMode(next);

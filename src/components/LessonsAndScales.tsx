@@ -18,6 +18,8 @@ interface LessonsAndScalesProps {
   activeNotes: ReadonlySet<number>;
   completedLessonIds: readonly string[];
   srsDeck: readonly SrsCard[];
+  autoAdvance?: boolean;
+  hardwareNextSeq?: number;
   onMarkLessonComplete: (lessonId: string) => void;
   onSubViewChange: (view: LearnSubView) => void;
   onHighlightLessonStep: (step: LessonStep | null, seqIndex: number) => void;
@@ -35,6 +37,8 @@ export function LessonsAndScales({
   activeNotes,
   completedLessonIds,
   srsDeck,
+  autoAdvance = true,
+  hardwareNextSeq = 0,
   onMarkLessonComplete,
   onSubViewChange,
   onHighlightLessonStep,
@@ -55,6 +59,7 @@ export function LessonsAndScales({
   const [stepCompletedBanner, setStepCompletedBanner] = useState<string | null>(null);
   const advancingRef = useRef(false);
   const advanceTimerRef = useRef<number | null>(null);
+  const lastHwNextRef = useRef(hardwareNextSeq);
 
   const [scaleRootPc, setScaleRootPc] = useState(0);
   const [scaleId, setScaleId] = useState<ScaleId>('major');
@@ -112,8 +117,25 @@ export function LessonsAndScales({
       const isLast = stepIndex >= currentLesson.steps.length - 1;
       if (isLast) {
         onMarkLessonComplete(currentLesson.id);
-        setStepCompletedBanner(`Lesson complete! You finished "${currentLesson.title}".`);
+        const lessonIdx = LESSONS.findIndex((l) => l.id === currentLesson.id);
+        const nextLesson = lessonIdx >= 0 ? LESSONS[lessonIdx + 1] : undefined;
+        setStepCompletedBanner(
+          autoAdvance && nextLesson
+            ? `Lesson complete! Advancing to "${nextLesson.title}"…`
+            : `Lesson complete! You finished "${currentLesson.title}".`,
+        );
         onAnnounce(`Lesson complete: ${currentLesson.title}`);
+        if (autoAdvance && nextLesson) {
+          clearAdvanceTimer();
+          advanceTimerRef.current = window.setTimeout(() => {
+            advanceTimerRef.current = null;
+            setLessonId(nextLesson.id);
+            setStepIndex(0);
+            setSeqIndex(0);
+            setStepCompletedBanner(null);
+            advancingRef.current = false;
+          }, 1400);
+        }
       } else {
         setStepCompletedBanner(`Great job! Advancing to step ${stepIndex + 2}.`);
         onAnnounce(`Step ${stepIndex + 1} complete`);
@@ -137,6 +159,23 @@ export function LessonsAndScales({
     setStepCompletedBanner(null);
     advancingRef.current = false;
   };
+
+  useEffect(() => {
+    if (hardwareNextSeq === 0 || hardwareNextSeq === lastHwNextRef.current) return;
+    lastHwNextRef.current = hardwareNextSeq;
+    if (subView !== 'lessons') return;
+    if (stepIndex < currentLesson.steps.length - 1) {
+      setStepIndex((i) => i + 1);
+      setSeqIndex(0);
+      setStepCompletedBanner(null);
+      advancingRef.current = false;
+    } else {
+      const idx = LESSONS.findIndex((l) => l.id === currentLesson.id);
+      const next = idx >= 0 ? LESSONS[(idx + 1) % LESSONS.length] : LESSONS[0];
+      selectLesson(next.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hardwareNextSeq]);
 
   const hearStepExample = () => {
     if (currentStep.matchMode === 'sequence') {

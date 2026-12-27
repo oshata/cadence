@@ -34,6 +34,7 @@ import {
   getSongTotalBars,
   groupSongCheckpoints,
   type HandFilter,
+  type SongArrangementMode,
   type SongCheckpoint,
   type SongDef,
   type SongNoteEvent,
@@ -50,13 +51,14 @@ import { SongSheetView, type SheetBarChord } from './SongSheetView';
 
 export type SongPracticeMode = 'wait' | 'flow' | 'listen';
 export type SongVisualMode = 'roll' | 'staff' | 'split';
-type SongCategoryFilter = 'all' | 'jrpg' | 'classic-jazz' | 'imported';
+type SongCategoryFilter = 'all' | 'jrpg' | 'vaporwave' | 'classic-jazz' | 'imported';
 
 export interface SongSessionState {
   songId: string;
   mode: SongPracticeMode;
   visualMode: SongVisualMode;
   handFilter: HandFilter;
+  arrangement: SongArrangementMode;
   tempoScale: number;
   transposeSemitones: number;
   showHarmony: boolean;
@@ -89,6 +91,7 @@ interface FallingNotesControlsProps {
   onModeChange: (mode: SongPracticeMode) => void;
   onVisualModeChange: (mode: SongVisualMode) => void;
   onHandFilterChange: (filter: HandFilter) => void;
+  onArrangementChange: (arr: SongArrangementMode) => void;
   onTempoScaleChange: (scale: number) => void;
   onTransposeChange: (semitones: number) => void;
   onToggleHarmony: () => void;
@@ -122,6 +125,7 @@ export function FallingNotesControls({
   onModeChange,
   onVisualModeChange,
   onHandFilterChange,
+  onArrangementChange,
   onTempoScaleChange,
   onTransposeChange,
   onToggleHarmony,
@@ -150,6 +154,9 @@ export function FallingNotesControls({
     if (categoryFilter === 'imported') return importedSongs;
     if (categoryFilter === 'jrpg') {
       return allSongs.filter((s) => s.category === 'jrpg');
+    }
+    if (categoryFilter === 'vaporwave') {
+      return allSongs.filter((s) => s.category === 'vaporwave');
     }
     return allSongs.filter((s) => s.category === 'classic' || s.category === 'jazz');
   }, [allSongs, categoryFilter, importedSongs]);
@@ -258,11 +265,11 @@ export function FallingNotesControls({
             </div>
           </div>
           <p className="muted" style={{ fontSize: '0.78rem' }}>
-            Includes 9 original JRPG etudes inspired by Final Fantasy, Chrono Trigger, and Chrono
-            Cross. To learn exact official arrangements, import any local <code>.mid</code>,{' '}
-            <code>.musicxml</code>, or compressed MuseScore <code>.mxl</code> file above — it stays
-            private in your browser with Track Picker, Wait-for-Me, Sheet Music, A–B Loop, and
-            27-Key Smart Fit.
+            Includes 12 original JRPG etudes (Final Fantasy, Chrono Trigger, and Chrono Cross
+            styles) plus 2 Vaporwave / City Pop etudes. To learn exact official arrangements, import
+            any local <code>.mid</code>, <code>.musicxml</code>, or compressed MuseScore{' '}
+            <code>.mxl</code> file above — it stays private in your browser with Track Picker,
+            Wait-for-Me, Sheet Music, A–B Loop, and 27-Key Smart Fit.
           </p>
           {importNotice && (
             <div className={`feedback-banner ${importNotice.kind === 'success' ? 'is-success' : 'is-error'}`}>
@@ -353,6 +360,14 @@ export function FallingNotesControls({
               onClick={() => setCategoryFilter('jrpg')}
             >
               JRPG Etudes ({allSongs.filter((s) => s.category === 'jrpg').length})
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={categoryFilter === 'vaporwave'}
+              onClick={() => setCategoryFilter('vaporwave')}
+            >
+              Vaporwave ({allSongs.filter((s) => s.category === 'vaporwave').length})
             </button>
             <button
               type="button"
@@ -470,6 +485,25 @@ export function FallingNotesControls({
               onClick={() => onHandFilterChange('lh')}
             >
               Left Hand
+            </button>
+          </div>
+
+          <div className="sub-switcher" role="group" aria-label="Arrangement difficulty">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={session.arrangement === 'full'}
+              onClick={() => onArrangementChange('full')}
+            >
+              Full
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={session.arrangement === 'easy'}
+              onClick={() => onArrangementChange('easy')}
+            >
+              Easy Bass
             </button>
           </div>
 

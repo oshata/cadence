@@ -23,7 +23,7 @@ export interface SongDef {
   level: 'Beginner' | 'Intermediate';
   bpm: number;
   beatsPerBar?: number;
-  category?: 'classic' | 'jrpg' | 'jazz';
+  category?: 'classic' | 'jrpg' | 'jazz' | 'vaporwave';
   totalBeats: number;
   notes: SongNoteEvent[];
   pedalEvents?: SongPedalEvent[];
@@ -603,6 +603,121 @@ addBrokenBar(ANOTHER_WORLD_LULLABY, [51, 58, 62, 67], 24, 1, 'lh', 'E♭maj7');
 addBrokenBar(ANOTHER_WORLD_LULLABY, [57, 62], 28, 1, 'lh', 'A7sus4');
 addChord(ANOTHER_WORLD_LULLABY, [50, 57, 62], 30, 2, 'lh', 'Dm9');
 
+function buildMidnightMall1989(): SongNoteEvent[] {
+  const n: SongNoteEvent[] = [];
+  const bars: { label: string; bass: number; lh: number[]; rh: [number, number, number][] }[] = [
+    { label: 'Bbmaj7', bass: 58, lh: [62, 65], rh: [[69, 0, 1.5], [72, 1.5, 1], [74, 2.5, 1.5]] },
+    { label: 'Am7', bass: 57, lh: [60, 64], rh: [[72, 0, 1.5], [69, 1.5, 1], [67, 2.5, 1.5]] },
+    { label: 'Gm7', bass: 55, lh: [58, 62], rh: [[65, 0, 1.5], [69, 1.5, 1], [70, 2.5, 1.5]] },
+    { label: 'Fmaj7', bass: 53, lh: [57, 60], rh: [[69, 0, 2], [67, 2, 1], [65, 3, 1]] },
+    { label: 'Bbmaj7', bass: 58, lh: [62, 65], rh: [[74, 0, 1.5], [72, 1.5, 1], [69, 2.5, 1.5]] },
+    { label: 'Am7', bass: 57, lh: [60, 64], rh: [[72, 0, 1.5], [76, 1.5, 1], [72, 2.5, 1.5]] },
+    { label: 'Gm7', bass: 55, lh: [58, 62], rh: [[70, 0, 1.5], [69, 1.5, 1], [67, 2.5, 1.5]] },
+    { label: 'Fmaj7', bass: 53, lh: [57, 60], rh: [[69, 0, 3.5]] },
+  ];
+  bars.forEach((bar, i) => {
+    const b = i * 4;
+    n.push({ midi: bar.bass, startBeat: b, durationBeats: 3.8, hand: 'lh', label: bar.label });
+    addChord(n, bar.lh, b + 1, 1.2, 'lh');
+    addChord(n, bar.lh, b + 2.5, 1.2, 'lh');
+    bar.rh.forEach(([midi, off, dur]) => n.push({ midi, startBeat: b + off, durationBeats: dur, hand: 'rh' }));
+  });
+  return n.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+}
+
+function buildNeonRainCityPop(): SongNoteEvent[] {
+  const n: SongNoteEvent[] = [];
+  const bars: { label: string; bass: number; chord: number[]; mel: [number, number, number][] }[] = [
+    { label: 'Dm9', bass: 50, chord: [57, 60, 64], mel: [[69, 0, 0.75], [72, 1, 0.75], [74, 2, 1.5]] },
+    { label: 'Gm7', bass: 55, chord: [58, 62, 65], mel: [[74, 0, 0.75], [72, 1, 0.75], [70, 2, 1.5]] },
+    { label: 'C9', bass: 48, chord: [55, 58, 62], mel: [[67, 0, 0.75], [70, 1, 0.75], [72, 2, 1.5]] },
+    { label: 'Fmaj7', bass: 53, chord: [57, 60, 64], mel: [[69, 0, 2], [72, 2, 1.5]] },
+    { label: 'Bbmaj7', bass: 58, chord: [62, 65, 69], mel: [[74, 0, 1], [72, 1, 1], [69, 2, 1.5]] },
+    { label: 'Em7b5', bass: 52, chord: [55, 58, 62], mel: [[70, 0, 1], [69, 1, 1], [67, 2, 1.5]] },
+    { label: 'A7', bass: 57, chord: [61, 64, 67], mel: [[69, 0, 1], [67, 1, 1], [64, 2, 1.5]] },
+    { label: 'Dm9', bass: 50, chord: [57, 60, 64], mel: [[65, 0, 1], [69, 1, 2.8]] },
+  ];
+  bars.forEach((bar, i) => {
+    const b = i * 4;
+    n.push({ midi: bar.bass, startBeat: b, durationBeats: 1.5, hand: 'lh', label: bar.label });
+    n.push({ midi: bar.bass + 7 <= 64 ? bar.bass + 7 : bar.bass, startBeat: b + 2, durationBeats: 1.5, hand: 'lh' });
+    addChord(n, bar.chord, b + 1.5, 0.8, 'lh');
+    bar.mel.forEach(([midi, off, dur]) => n.push({ midi, startBeat: b + off, durationBeats: dur, hand: 'rh' }));
+  });
+  return n.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+}
+
+function buildMelancholyRuinsNocturne(): SongNoteEvent[] {
+  const n: SongNoteEvent[] = [];
+  const bars: { label: string; lh: [number, number][]; rh: [number, number, number][] }[] = [
+    { label: 'Em', lh: [[52, 0], [59, 1], [64, 2], [59, 3]], rh: [[71, 0, 2], [67, 2, 1], [64, 3, 1]] },
+    { label: 'D/F#', lh: [[54, 0], [62, 1], [66, 2], [62, 3]], rh: [[66, 0, 2], [69, 2, 2]] },
+    { label: 'G', lh: [[55, 0], [62, 1], [67, 2], [62, 3]], rh: [[71, 0, 1.5], [74, 1.5, 1.5], [71, 3, 1]] },
+    { label: 'Cmaj7', lh: [[48, 0], [55, 1], [59, 2], [55, 3]], rh: [[71, 0, 3.5]] },
+    { label: 'Am7', lh: [[57, 0], [64, 1], [67, 2], [64, 3]], rh: [[72, 0, 1.5], [71, 1.5, 1], [69, 2.5, 1.5]] },
+    { label: 'Em/G', lh: [[55, 0], [59, 1], [64, 2], [59, 3]], rh: [[67, 0, 2], [64, 2, 2]] },
+    { label: 'B7', lh: [[59, 0], [66, 1], [69, 2], [66, 3]], rh: [[66, 0, 2], [63, 2, 2]] },
+    { label: 'Em', lh: [[52, 0], [59, 1], [64, 2]], rh: [[64, 0, 3.8]] },
+  ];
+  bars.forEach((bar, i) => {
+    const b = i * 4;
+    bar.lh.forEach(([midi, off], idx) =>
+      n.push({ midi, startBeat: b + off, durationBeats: 0.9, hand: 'lh', ...(idx === 0 ? { label: bar.label } : {}) }),
+    );
+    bar.rh.forEach(([midi, off, dur]) => n.push({ midi, startBeat: b + off, durationBeats: dur, hand: 'rh' }));
+  });
+  return n.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+}
+
+function buildWind600AdBallad(): SongNoteEvent[] {
+  const n: SongNoteEvent[] = [];
+  const bars: { label: string; lh: [number, number][]; rh: [number, number, number][] }[] = [
+    { label: 'Gm', lh: [[55, 0], [62, 1], [67, 2], [62, 3]], rh: [[67, 0, 1.5], [70, 1.5, 1], [74, 2.5, 1.5]] },
+    { label: 'F', lh: [[53, 0], [60, 1], [65, 2], [60, 3]], rh: [[72, 0, 2], [69, 2, 2]] },
+    { label: 'Eb', lh: [[51, 0], [58, 1], [63, 2], [58, 3]], rh: [[70, 0, 1.5], [67, 1.5, 1], [65, 2.5, 1.5]] },
+    { label: 'Dm', lh: [[50, 0], [57, 1], [53, 2], [57, 3]], rh: [[62, 0, 3.5]] },
+    { label: 'Cm', lh: [[48, 0], [55, 1], [51, 2], [55, 3]], rh: [[67, 0, 1.5], [70, 1.5, 1], [72, 2.5, 1.5]] },
+    { label: 'Gm', lh: [[55, 0], [62, 1], [67, 2], [62, 3]], rh: [[74, 0, 2], [70, 2, 2]] },
+    { label: 'F', lh: [[53, 0], [60, 1], [65, 2], [60, 3]], rh: [[69, 0, 1.5], [67, 1.5, 1], [65, 2.5, 1.5]] },
+    { label: 'Gm', lh: [[55, 0], [62, 1], [67, 2]], rh: [[67, 0, 3.8]] },
+  ];
+  bars.forEach((bar, i) => {
+    const b = i * 4;
+    bar.lh.forEach(([midi, off], idx) =>
+      n.push({ midi, startBeat: b + off, durationBeats: 0.9, hand: 'lh', ...(idx === 0 ? { label: bar.label } : {}) }),
+    );
+    bar.rh.forEach(([midi, off, dur]) => n.push({ midi, startBeat: b + off, durationBeats: dur, hand: 'rh' }));
+  });
+  return n.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+}
+
+function buildCrossroadsArpeggio(): SongNoteEvent[] {
+  const n: SongNoteEvent[] = [];
+  const bars: { label: string; bass: number; arp: number[] }[] = [
+    { label: 'Cadd9', bass: 48, arp: [60, 64, 67, 74, 72, 67, 64, 62] },
+    { label: 'G/B', bass: 59, arp: [59, 62, 67, 74, 71, 67, 62, 59] },
+    { label: 'Am7', bass: 57, arp: [60, 64, 67, 72, 71, 67, 64, 60] },
+    { label: 'Em7', bass: 52, arp: [59, 64, 67, 71, 74, 71, 67, 64] },
+    { label: 'Fmaj7', bass: 53, arp: [60, 64, 69, 72, 76, 72, 69, 64] },
+    { label: 'C/E', bass: 52, arp: [60, 64, 67, 72, 74, 72, 67, 64] },
+    { label: 'Dm7', bass: 50, arp: [60, 65, 69, 72, 74, 72, 69, 65] },
+    { label: 'G7', bass: 55, arp: [59, 62, 65, 67, 71, 74, 72, 71] },
+  ];
+  bars.forEach((bar, i) => {
+    const b = i * 4;
+    n.push({ midi: bar.bass, startBeat: b, durationBeats: 3.8, hand: 'lh', label: bar.label });
+    n.push({ midi: bar.bass + 7 <= 67 ? bar.bass + 7 : bar.bass + 5, startBeat: b + 2, durationBeats: 1.8, hand: 'lh' });
+    bar.arp.forEach((midi, idx) => n.push({ midi, startBeat: b + idx * 0.5, durationBeats: 0.46, hand: 'rh' }));
+  });
+  return n.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+}
+
+const MIDNIGHT_MALL_1989: SongNoteEvent[] = buildMidnightMall1989();
+const NEON_RAIN_CITY_POP: SongNoteEvent[] = buildNeonRainCityPop();
+const MELANCHOLY_RUINS_NOCTURNE: SongNoteEvent[] = buildMelancholyRuinsNocturne();
+const WIND_600AD_BALLAD: SongNoteEvent[] = buildWind600AdBallad();
+const CROSSROADS_ARPEGGIO: SongNoteEvent[] = buildCrossroadsArpeggio();
+
 export const SONGS: readonly SongDef[] = [
   {
     id: 'ode-to-joy',
@@ -772,7 +887,113 @@ export const SONGS: readonly SongDef[] = [
     totalBeats: 32,
     notes: ANOTHER_WORLD_LULLABY,
   },
+  {
+    id: 'midnight-mall-1989',
+    title: 'Midnight Mall 1989',
+    composer: 'Original Vaporwave Etude',
+    keyLabel: 'F Major',
+    level: 'Beginner',
+    bpm: 86,
+    beatsPerBar: 4,
+    category: 'vaporwave',
+    totalBeats: 32,
+    notes: MIDNIGHT_MALL_1989,
+  },
+  {
+    id: 'neon-rain-city-pop',
+    title: 'Neon Rain City Pop',
+    composer: 'Original City Pop Etude',
+    keyLabel: 'D Minor',
+    level: 'Intermediate',
+    bpm: 108,
+    beatsPerBar: 4,
+    category: 'vaporwave',
+    totalBeats: 32,
+    notes: NEON_RAIN_CITY_POP,
+  },
+  {
+    id: 'melancholy-ruins-nocturne',
+    title: 'Melancholy Ruins Nocturne (FF-Style)',
+    composer: 'Original FF-Style Etude',
+    keyLabel: 'E Minor',
+    level: 'Beginner',
+    bpm: 76,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: MELANCHOLY_RUINS_NOCTURNE,
+  },
+  {
+    id: 'wind-600ad-ballad',
+    title: '600 AD Wind Ballad (CT-Style)',
+    composer: 'Original CT-Style Etude',
+    keyLabel: 'G Minor',
+    level: 'Beginner',
+    bpm: 84,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: WIND_600AD_BALLAD,
+  },
+  {
+    id: 'crossroads-arpeggio',
+    title: 'Crossroads Arpeggio (CC-Style)',
+    composer: 'Original CC-Style Etude',
+    keyLabel: 'C Major',
+    level: 'Intermediate',
+    bpm: 100,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: CROSSROADS_ARPEGGIO,
+  },
 ];
+
+export type SongArrangementMode = 'full' | 'easy';
+
+/**
+ * Simplifies dense left-hand patterns into a clean 1-note bass anchor per bar
+ * so beginners can master melody + harmonic foundation before switching to Full.
+ */
+export function simplifySongArrangement(
+  song: SongDef,
+  arrangement: SongArrangementMode,
+): SongDef {
+  if (arrangement === 'full') return song;
+  const bpb = getSongBeatsPerBar(song);
+  const rhNotes = song.notes.filter((n) => n.hand === 'rh');
+  const lhByBar = new Map<number, SongNoteEvent[]>();
+
+  for (const n of song.notes) {
+    if (n.hand !== 'lh') continue;
+    const bar = Math.floor(n.startBeat / bpb);
+    const list = lhByBar.get(bar) ?? [];
+    list.push(n);
+    lhByBar.set(bar, list);
+  }
+
+  const easyLh: SongNoteEvent[] = [];
+  for (const [bar, list] of lhByBar.entries()) {
+    list.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+    const anchor = list[0];
+    const barLabel = list.find((ev) => ev.label)?.label;
+    const remaining = Math.max(0.5, song.totalBeats - bar * bpb);
+    easyLh.push({
+      midi: anchor.midi,
+      startBeat: bar * bpb,
+      durationBeats: Math.min(bpb * 0.9, remaining),
+      hand: 'lh',
+      ...(barLabel ? { label: barLabel } : {}),
+    });
+  }
+
+  return {
+    ...song,
+    notes: [...rhNotes, ...easyLh].sort(
+      (a, b) => a.startBeat - b.startBeat || a.midi - b.midi,
+    ),
+  };
+}
 
 export function getSongBeatsPerBar(song: SongDef): number {
   return song.beatsPerBar && song.beatsPerBar > 0 ? song.beatsPerBar : 4;

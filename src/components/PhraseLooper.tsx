@@ -8,7 +8,9 @@ import {
   type QuantizeGrid,
   type RecordedNote,
 } from '../music/looper';
+import { buildShareUrl, compactRiffNotesForShare } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
+import { ShareLinkButton } from './ShareLinkButton';
 
 export interface LiveNoteEvent {
   midi: number;
@@ -486,6 +488,21 @@ export function PhraseLooper({
           >
             Export .mid
           </button>
+          <ShareLinkButton
+            label="Share Riff"
+            disabled={notes.length === 0}
+            getShareUrl={() =>
+              buildShareUrl({
+                v: 1,
+                kind: 'riff',
+                title: riffTitle.trim() || 'Shared Riff',
+                bpm,
+                loopBeats,
+                notes: compactRiffNotesForShare(notes),
+              })
+            }
+            onCopied={() => onAnnounce('Copied MIDI riff share link')}
+          />
         </div>
       </div>
     </div>

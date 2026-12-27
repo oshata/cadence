@@ -8,6 +8,7 @@ import {
   type CompingPatternId,
   type TimingFeedback,
 } from '../music/comping';
+import type { ImprovBarGuide } from '../music/improv';
 import {
   PROGRESSIONS,
   createCustomProgressionStep,
@@ -16,10 +17,13 @@ import {
   type ProgressionStepDef,
   type ResolvedProgressionStep,
 } from '../music/progressions';
+import { buildShareUrl } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
 import { CHROMATIC_ROOTS, type ChordQualityId, normalizePc } from '../music/theory';
+import { ImprovPlayground } from './ImprovPlayground';
 import { LeadSheetStudio, type IncomingLeadSheet } from './LeadSheetStudio';
 import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
+import { ShareLinkButton } from './ShareLinkButton';
 
 interface ProgressionStudioProps {
   activeNotes: ReadonlySet<number>;
@@ -36,6 +40,7 @@ interface ProgressionStudioProps {
   onDeleteCustomProgression: (id: string) => void;
   onPracticeLoopAsSong: (song: SongDef) => void;
   onHighlightStep: (step: ResolvedProgressionStep | null) => void;
+  onHighlightImprov?: (guide: ImprovBarGuide | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -82,10 +87,11 @@ export function ProgressionStudio({
   onDeleteCustomProgression,
   onPracticeLoopAsSong,
   onHighlightStep,
+  onHighlightImprov,
   onPlaybackNotesChange,
   onAnnounce,
 }: ProgressionStudioProps) {
-  const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'builder' | 'looper'>(
+  const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'improv' | 'builder' | 'looper'>(
     incomingLeadSheet ? 'leadsheet' : incomingLooperSeq > 0 ? 'looper' : 'presets',
   );
   const lastIncomingSeqRef = useRef(incomingLeadSheet?.seq ?? 0);
@@ -187,10 +193,13 @@ export function ProgressionStudio({
   const currentStep = resolved.steps[safeSelectedIndex] ?? resolved.steps[0];
 
   useEffect(() => {
-    if (subView !== 'leadsheet') {
+    if (subView !== 'leadsheet' && subView !== 'improv') {
       onHighlightStep(currentStep);
     }
-  }, [currentStep, onHighlightStep, subView]);
+    if (subView !== 'improv') {
+      onHighlightImprov?.(null);
+    }
+  }, [currentStep, onHighlightImprov, onHighlightStep, subView]);
 
   // Evaluate user rhythm timing when playing alongside an active loop or metronome
   useEffect(() => {
@@ -476,6 +485,17 @@ export function ProgressionStudio({
           <button
             type="button"
             className="chip"
+            aria-pressed={subView === 'improv'}
+            onClick={() => {
+              stopLoop();
+              setSubView('improv');
+            }}
+          >
+            Improv Jam
+          </button>
+          <button
+            type="button"
+            className="chip"
             aria-pressed={subView === 'builder'}
             onClick={() => {
               stopLoop();
@@ -536,6 +556,13 @@ export function ProgressionStudio({
           onHighlightStep={onHighlightStep}
           onPlaybackNotesChange={onPlaybackNotesChange}
           onPracticeAsSong={onPracticeLoopAsSong}
+          onAnnounce={onAnnounce}
+        />
+      ) : subView === 'improv' ? (
+        <ImprovPlayground
+          lastNoteEvent={lastNoteEvent}
+          onHighlightImprov={(g) => onHighlightImprov?.(g)}
+          onPlaybackNotesChange={onPlaybackNotesChange}
           onAnnounce={onAnnounce}
         />
       ) : subView === 'looper' ? (
@@ -816,6 +843,17 @@ export function ProgressionStudio({
                 >
                   Practice Pattern in Songs →
                 </button>
+                <ShareLinkButton
+                  label="Share Loop"
+                  getShareUrl={() =>
+                    buildShareUrl({
+                      v: 1,
+                      kind: 'progression',
+                      progression: activeDef,
+                    })
+                  }
+                  onCopied={() => onAnnounce(`Copied share link for ${activeDef.name}`)}
+                />
               </div>
 
               <p className="muted" style={{ fontSize: '0.78rem' }}>

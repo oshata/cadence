@@ -32,11 +32,14 @@ import {
 } from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
 import type { FlowScoreSummary } from './music/flowScoring';
+import { detectPedalDoubleTap, isLowestTwoKeysCombo } from './music/handsFree';
+import type { ImprovBarGuide } from './music/improv';
 import {
   computeAutoOctaveStart,
   getLayoutSpan,
 } from './music/keyboardLayout';
 import type { LessonStep } from './music/lessons';
+import { recordedNotesToSongDef } from './music/looper';
 import type { ResolvedProgressionStep } from './music/progressions';
 import {
   DEFAULT_ROLL_GRACE_MS,
@@ -46,6 +49,7 @@ import {
 } from './music/rollingChord';
 import { parseProfileBackup, serializeProfileBackup } from './music/profileBackup';
 import type { BuiltScale } from './music/scales';
+import { decodeShareHash } from './music/shareLinks';
 import { transposeSong } from './music/songAnalysis';
 import { findTopTrickySong } from './music/songMastery';
 import {
@@ -53,7 +57,9 @@ import {
   computeLoopBeatBounds,
   computeNextAutoSpeed,
   getSongTotalBars,
+  simplifySongArrangement,
   type HandFilter,
+  type SongArrangementMode,
 } from './music/songs';
 import type { SongTakeReview } from './music/takeReview';
 import {
@@ -152,6 +158,17 @@ export function App() {
 
   // Secondary tab highlights
   const [activeProgStep, setActiveProgStep] = useState<ResolvedProgressionStep | null>(null);
+  const [activeImprovGuide, setActiveImprovGuide] = useState<ImprovBarGuide | null>(null);
+  const [hardwareNextSeq, setHardwareNextSeq] = useState(0);
+  const [sharedBanner, setSharedBanner] = useState<string | null>(null);
+  const lastPedalTapRef = useRef<number | null>(null);
+  const cornerComboHeldRef = useRef(false);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const startMidiRef = useRef(startMidi);
+  startMidiRef.current = startMidi;
+  const midiShortcutsRef = useRef(progress.midiShortcutsEnabled);
+  midiShortcutsRef.current = progress.midiShortcutsEnabled;
   const [learnSubView, setLearnSubView] = useState<LearnSubView>('lessons');
   const [activeLessonGuide, setActiveLessonGuide] = useState<{
     step: LessonStep;
@@ -171,6 +188,7 @@ export function App() {
     mode: 'wait',
     visualMode: 'roll',
     handFilter: 'both',
+    arrangement: 'full',
     tempoScale: 1,
     transposeSemitones: 0,
     showHarmony: false,
@@ -202,6 +220,10 @@ export function App() {
   const transposedActiveSong = useMemo(
     () => transposeSong(activeSong, songSession.transposeSemitones),
     [activeSong, songSession.transposeSemitones],
+  );
+  const activeArrangedSong = useMemo(
+    () => simplifySongArrangement(transposedActiveSong, songSession.arrangement),
+    [transposedActiveSong, songSession.arrangement],
   );
   const trickySongPrompt = useMemo(
     () => findTopTrickySong(progress.songMastery, allSongs),
@@ -314,7 +336,24 @@ export function App() {
     }
     setActiveNotes(merged);
     recomputePracticeNotes(merged);
-  }, [recomputePracticeNotes]);
+
+    // Hands-free MIDI hardware shortcut: holding lowest 2 MIDI keys toggles Play/Pause or Next
+    if (midiShortcutsRef.current) {
+      const triggered = isLowestTwoKeysCombo(sourcesRef.current.midi, startMidiRef.current);
+      if (triggered && !cornerComboHeldRef.current) {
+        cornerComboHeldRef.current = true;
+        if (activeTabRef.current === 'songs') {
+          setSongSession((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+          announce('MIDI shortcut: Play/Pause');
+        } else if (activeTabRef.current === 'quiz' || activeTabRef.current === 'lessons') {
+          setHardwareNextSeq((n) => n + 1);
+          announce('MIDI shortcut: Next prompt');
+        }
+      } else if (!triggered) {
+        cornerComboHeldRef.current = false;
+      }
+    }
+  }, [announce, recomputePracticeNotes]);
 
   const consumeRolledNotes = useCallback(() => {
     recentPressesRef.current.clear();
@@ -384,10 +423,29 @@ export function App() {
     [rebuildActiveNotes],
   );
 
-  const handleSustainChange = useCallback((down: boolean) => {
-    setSustainDown(down);
-    pianoEngine.setSustain(down);
-  }, []);
+  const handleSustainChange = useCallback(
+    (down: boolean) => {
+      setSustainDown(down);
+      pianoEngine.setSustain(down);
+      if (down && midiShortcutsRef.current) {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const res = detectPedalDoubleTap(lastPedalTapRef.current, now);
+        lastPedalTapRef.current = res.nextLastTapMs;
+        if (res.triggered) {
+          if (activeTabRef.current === 'songs') {
+            pianoEngine.releaseAll();
+            setSongSession((prev) => ({ ...prev, isPlaying: false, finished: false }));
+            setSongRestartToken((t) => t + 1);
+            announce('Pedal double-tap: Restarted song');
+          } else if (activeTabRef.current === 'quiz' || activeTabRef.current === 'lessons') {
+            setHardwareNextSeq((n) => n + 1);
+            announce('Pedal double-tap: Next prompt');
+          }
+        }
+      }
+    },
+    [announce],
+  );
 
   const shiftOctave = useCallback((delta: number) => {
     setStartMidi((curr) => Math.max(24, Math.min(72, curr + delta)));
@@ -589,6 +647,29 @@ export function App() {
           noteLabel: n.name,
         });
       });
+    } else if (activeTab === 'progressions' && activeImprovGuide) {
+      rootPc = activeImprovGuide.chordRootPc;
+      staffNotes = activeImprovGuide.staffNotes;
+      map.set(activeImprovGuide.bassMidi, {
+        role: 'bass',
+        intervalLabel: 'B',
+        noteLabel: formatMidiSimple(activeImprovGuide.bassMidi).name,
+      });
+      for (let m = startMidi; m <= endMidi; m++) {
+        const pc = normalizePc(m);
+        if (activeImprovGuide.guideTonePcs.has(pc)) {
+          map.set(m, {
+            role: 'root',
+            intervalLabel: '★',
+            noteLabel: formatMidiSimple(m).name,
+          });
+        } else if (activeImprovGuide.scalePcs.has(pc) && !map.has(m)) {
+          map.set(m, {
+            role: 'scale',
+            noteLabel: formatMidiSimple(m).name,
+          });
+        }
+      }
     } else if (activeTab === 'progressions' && activeProgStep) {
       rootPc = activeProgStep.rootPc;
       const bassNote = formatMidiSimple(activeProgStep.bassMidi, 'sharp');
@@ -662,6 +743,7 @@ export function App() {
 
     return { highlightedNotes: map, targetStaffNotes: staffNotes, targetRootPc: rootPc };
   }, [
+    activeImprovGuide,
     activeLessonGuide,
     activeProgStep,
     activeScaleGuide,
@@ -793,6 +875,61 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [focusMode]);
 
+  // Decode zero-backend #cadence-share= URL links on initial load or hashchange
+  useEffect(() => {
+    const handleShareHash = () => {
+      const payload = decodeShareHash(window.location.hash);
+      if (!payload) return;
+      if (payload.kind === 'leadsheet') {
+        leadSheetSeqRef.current += 1;
+        setIncomingLeadSheet({
+          text: payload.text,
+          bpm: payload.bpm,
+          beatsPerBar: payload.beatsPerBar,
+          seq: leadSheetSeqRef.current,
+        });
+        setActiveTab('progressions');
+        setSharedBanner(`Loaded shared Lead Sheet "${payload.title}"`);
+        announce(`Loaded shared lead sheet ${payload.title}`);
+      } else if (payload.kind === 'progression') {
+        saveCustomProgression(payload.progression);
+        setActiveTab('progressions');
+        setSharedBanner(`Saved shared progression "${payload.progression.name}"`);
+        announce(`Loaded shared progression ${payload.progression.name}`);
+      } else if (payload.kind === 'riff') {
+        const song = recordedNotesToSongDef(
+          payload.notes.map((n, i) => ({ ...n, id: `sh-${i}`, takeId: 1 })),
+          payload.bpm,
+          payload.loopBeats,
+          payload.title,
+        );
+        addImportedSong(song);
+        setSongSession((prev) => ({
+          ...prev,
+          songId: song.id,
+          loopEnabled: false,
+          loopStartBar: 1,
+          loopEndBar: Math.min(4, getSongTotalBars(song)),
+          loopPassCount: 0,
+          isPlaying: false,
+          finished: false,
+        }));
+        setSongRestartToken((t) => t + 1);
+        setActiveTab('songs');
+        setSharedBanner(`Loaded shared MIDI riff "${payload.title}" in Songs`);
+        announce(`Loaded shared MIDI riff ${payload.title}`);
+      }
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+    };
+    handleShareHash();
+    window.addEventListener('hashchange', handleShareHash);
+    return () => window.removeEventListener('hashchange', handleShareHash);
+  }, [addImportedSong, announce, saveCustomProgression]);
+
   return (
     <div className={`app-shell ${focusMode ? 'is-focus-mode' : ''}`}>
       <a href="#main-content" className="skip-link visually-hidden">
@@ -895,6 +1032,21 @@ export function App() {
       )}
 
       <main id="main-content" className="app-main">
+        {sharedBanner && (
+          <div className="feedback-banner is-success" style={{ justifyContent: 'space-between' }}>
+            <span>
+              <span aria-hidden="true">↗ </span>
+              {sharedBanner}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setSharedBanner(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {/* Accessible Mode Tablist */}
         {!focusMode && (
           <div className="mode-tablist" role="tablist" aria-label="Learning studios">
@@ -987,6 +1139,7 @@ export function App() {
                 setActiveTab('songs');
               }}
               onHighlightStep={handleHighlightProgStep}
+              onHighlightImprov={setActiveImprovGuide}
               onPlaybackNotesChange={setPlaybackNotes}
               onAnnounce={announce}
             />
@@ -1069,6 +1222,18 @@ export function App() {
                 setSongSession((prev) => ({
                   ...prev,
                   handFilter,
+                  isPlaying: false,
+                  finished: false,
+                  currentBeat: 0,
+                  matchedCount: 0,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onArrangementChange={(arrangement: SongArrangementMode) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  arrangement,
                   isPlaying: false,
                   finished: false,
                   currentBeat: 0,
@@ -1177,6 +1342,8 @@ export function App() {
               activeNotes={activeNotes}
               completedLessonIds={progress.completedLessonIds}
               srsDeck={progress.srsDeck}
+              autoAdvance={progress.autoAdvance}
+              hardwareNextSeq={hardwareNextSeq}
               onMarkLessonComplete={markLessonComplete}
               onSubViewChange={setLearnSubView}
               onHighlightLessonStep={handleHighlightLessonStep}
@@ -1226,6 +1393,8 @@ export function App() {
               practiceNotes={practiceNotes}
               onConsumeRolledNotes={consumeRolledNotes}
               lastPressedMidi={lastPressedMidi}
+              autoAdvance={progress.autoAdvance}
+              hardwareNextSeq={hardwareNextSeq}
               stats={progress.quizStats}
               srsDeck={progress.srsDeck}
               dailyLog={progress.dailyLog}
@@ -1247,6 +1416,7 @@ export function App() {
               onSelectOutput={midi.selectOutput}
               onSendSysex={midi.sendSysex}
               onSendProgramChange={midi.sendProgramChange}
+              onPlaybackNotesChange={setPlaybackNotes}
               onAnnounce={announce}
             />
           )}
@@ -1333,7 +1503,7 @@ export function App() {
               activeTab === 'songs' ? (
                 <Suspense fallback={<div className="falling-notes-wrap" />}>
                   <FallingNotesRoll
-                    song={transposedActiveSong}
+                    song={activeArrangedSong}
                     mode={songSession.mode}
                     visualMode={songSession.visualMode}
                     handFilter={songSession.handFilter}
@@ -1401,6 +1571,10 @@ export function App() {
         onAutoOctaveFollowChange={(val) => updatePreference('autoOctaveFollow', val)}
         rolledChordGrace={progress.rolledChordGrace}
         onRolledChordGraceChange={(val) => updatePreference('rolledChordGrace', val)}
+        autoAdvance={progress.autoAdvance}
+        onAutoAdvanceChange={(val) => updatePreference('autoAdvance', val)}
+        midiShortcutsEnabled={progress.midiShortcutsEnabled}
+        onMidiShortcutsEnabledChange={(val) => updatePreference('midiShortcutsEnabled', val)}
         synthEnabled={progress.synthEnabled}
         onSynthEnabledChange={(val) => updatePreference('synthEnabled', val)}
         midiSupported={midi.supported}

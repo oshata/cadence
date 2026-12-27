@@ -42,21 +42,37 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
 
-    // Verify Phrase Looper / MIDI Riff Composer with title & Count-in toggle
+    // Verify Phrase Looper / MIDI Riff Composer with title, Count-in & Share Riff button
     await page.getByRole('button', { name: 'Phrase Looper' }).click();
     await expect(page.getByText('MIDI Riff Composer & Phrase Looper')).toBeVisible();
     await expect(page.locator('#riff-title-input')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Count-in On' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Share Riff/ })).toBeVisible();
+
+    // Verify Improv Jam Playground (Scale + Guide-Tone highlighter)
+    await page.getByRole('button', { name: 'Improv Jam' }).click();
+    await expect(page.getByRole('button', { name: /Vaporwave Midnight/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /FF Crystal Dorian/ })).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-improv-jam.png`, fullPage: true });
 
     // Switch back to Progressions Presets and test 1-click Practice Pattern in Songs
     await page.getByRole('button', { name: /Presets & Saved/ }).click();
+    await expect(page.getByRole('button', { name: /Share Loop/ })).toBeVisible();
     await page.getByRole('button', { name: /Practice Pattern in Songs/ }).click();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
 
-    // Switch to Songs -> filter JRPG Etudes -> verify new FF/CT/CC etudes & A-B Loop
+    // Switch to Songs -> check Vaporwave filter + Easy Bass toggle + JRPG Etudes
     await page.getByRole('tab', { name: 'Songs' }).click();
+    await page.getByRole('button', { name: /Vaporwave \(/ }).click();
+    await expect(page.getByRole('button', { name: /Midnight Mall 1989/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Neon Rain City Pop/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Easy Bass' }).click();
+    await expect(page.getByRole('button', { name: 'Easy Bass' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Full', exact: true }).click();
     await page.getByRole('button', { name: /JRPG Etudes/ }).click();
     await expect(page.getByRole('button', { name: /Starlight Piano Ballad/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Melancholy Ruins Nocturne/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Wind Across Eras/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Shoreline Celtic Waltz/ })).toBeVisible();
     await page.getByRole('button', { name: /Crystal Prelude \(RPG\)/ }).click();
@@ -148,19 +164,27 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-practice-phrases.png`, fullPage: true });
 
-    // Switch to FM-1 Patches -> verify JRPG starter DX7 patches & Live DX7 Editor
+    // Switch to FM-1 Patches -> verify Vaporwave & JRPG starter DX7 patches, Browser Audition & Live DX7 Editor
     await page.getByRole('tab', { name: 'FM-1 Patches' }).click();
     await expect(page.getByText('CRYS BELL')).toBeVisible();
     await expect(page.getByText('CELT HARP')).toBeVisible();
     await expect(page.getByText('CHRONO PAD')).toBeVisible();
+    await expect(page.getByText('VAPOR EP')).toBeVisible();
+    await expect(page.getByText('NEON BRASS')).toBeVisible();
+    await page.getByRole('button', { name: 'Audition VAPOR EP in browser' }).click();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-fm1-vaporwave.png`, fullPage: true });
     await page.getByRole('button', { name: /Live DX7 Editor/ }).click();
     await expect(page.getByText('OP1', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Audition Edit/ })).toBeVisible();
 
     // Switch to Circle of Fifths, open Settings, verify rolled-chord grace & backup controls, toggle Dark & 27-Key
     await page.getByRole('tab', { name: 'Circle of Fifths' }).click();
     await page.getByRole('button', { name: 'Settings & Hardware' }).click();
     await expect(page.locator('dialog#settings-dialog')).toBeVisible();
     await expect(page.getByLabel(/Rolled-chord grace window/)).toBeChecked();
+    await expect(page.getByLabel(/Hands-free Auto-Advance/)).toBeChecked();
+    await expect(page.getByLabel(/MIDI Hardware Shortcuts/)).toBeChecked();
     await expect(page.getByRole('button', { name: 'Export Backup (.json)' })).toBeVisible();
     await expect(page.getByText('Restore Backup (.json)')).toBeVisible();
     // Verify Settings has Vaporwave / Classic Studio style selector, Light & Dark modes, and 27-Key FM-1 mode
