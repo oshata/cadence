@@ -1,6 +1,12 @@
 import type { SongDef } from './songs';
 import { getSongTotalBars } from './songs';
 
+export interface SongHistoryPoint {
+  at: number;
+  accuracyPct: number;
+  tempoPct: number;
+}
+
 export interface SongMasteryRecord {
   songId: string;
   completions: number;
@@ -9,6 +15,7 @@ export interface SongMasteryRecord {
   stars: 0 | 1 | 2 | 3;
   missedByBar: Record<number, number>;
   lastPlayedAt: number;
+  history?: SongHistoryPoint[];
 }
 
 export interface SongAttemptSummary {
@@ -55,6 +62,12 @@ export function mergeSongMastery(
   const attemptStars = computeSongStars(attempt.accuracyPct, attempt.tempoPct);
   const nextStars = Math.max(prev?.stars ?? 0, attemptStars) as 0 | 1 | 2 | 3;
 
+  const prevHistory = Array.isArray(prev?.history) ? prev.history : [];
+  const nextHistory: SongHistoryPoint[] = [
+    ...prevHistory,
+    { at: nowMs, accuracyPct: attempt.accuracyPct, tempoPct: attempt.tempoPct },
+  ].slice(-12);
+
   return {
     songId: attempt.songId,
     completions: (prev?.completions ?? 0) + 1,
@@ -63,6 +76,7 @@ export function mergeSongMastery(
     stars: nextStars,
     missedByBar: decayed,
     lastPlayedAt: nowMs,
+    history: nextHistory,
   };
 }
 

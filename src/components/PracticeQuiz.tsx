@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import type { QuizStats } from '../hooks/useLocalProgress';
 import {
+  evaluateDetectiveInput,
+  generateEarDetectiveChallenge,
+  type DetectiveMatchMode,
+  type EarDetectiveChallenge,
+} from '../music/earDetective';
+import {
   evaluateEarAnswer,
   evaluateIntervalAnswer,
   evaluatePlayChordAnswer,
@@ -41,7 +47,7 @@ import {
 import { GrandStaff } from './GrandStaff';
 import { PhraseStaff } from './PhraseStaff';
 
-type PracticeTabMode = 'srs' | 'phrases' | QuizMode;
+type PracticeTabMode = 'srs' | 'phrases' | 'ear-detective' | QuizMode;
 
 interface PracticeQuizProps {
   activeNotes: ReadonlySet<number>;
@@ -108,6 +114,16 @@ export function PracticeQuiz({
   const [phraseMistakes, setPhraseMistakes] = useState(0);
   const phrasePromptAtRef = useRef<number>(Date.now());
   const phraseDoneRef = useRef(false);
+
+  // Ear Detective (play-it-by-ear) state
+  const [detectiveChallenge, setDetectiveChallenge] = useState<EarDetectiveChallenge>(() =>
+    generateEarDetectiveChallenge(),
+  );
+  const [detectiveCursor, setDetectiveCursor] = useState(0);
+  const [detectiveMatchMode, setDetectiveMatchMode] = useState<DetectiveMatchMode>('roots');
+  const [detectiveHint, setDetectiveHint] = useState(false);
+  const [detectiveSolved, setDetectiveSolved] = useState(false);
+  const detectiveLockRef = useRef(false);
 
   const lastHandledSeqRef = useRef(0);
   const lastHwNextRef = useRef(hardwareNextSeq);
@@ -194,6 +210,44 @@ export function PracticeQuiz({
     [onPlaybackNotesChange],
   );
 
+  const playDetectiveProgression = useCallback(
+    (challenge: EarDetectiveChallenge) => {
+      stopProgPreview();
+      let idx = 0;
+      const playNext = () => {
+        const step = challenge.steps[idx];
+        if (!step) {
+          onPlaybackNotesChange([]);
+          return;
+        }
+        pianoEngine.playChord([step.bassMidi, ...step.rhMidis], 880, 18);
+        idx += 1;
+        progPlayTimerRef.current = window.setTimeout(playNext, 1050);
+      };
+      playNext();
+    },
+    [onPlaybackNotesChange, stopProgPreview],
+  );
+
+  const loadNewDetective = useCallback(
+    (autoPlayAudio: boolean) => {
+      stopProgPreview();
+      const next = generateEarDetectiveChallenge(Math.random, detectiveChallenge.id);
+      setDetectiveChallenge(next);
+      setDetectiveCursor(0);
+      setDetectiveHint(false);
+      setDetectiveSolved(false);
+      setStatus('pending');
+      setMessage('');
+      detectiveLockRef.current = false;
+      onHighlightQuizNotes([]);
+      if (autoPlayAudio) {
+        playDetectiveProgression(next);
+      }
+    },
+    [detectiveChallenge.id, onHighlightQuizNotes, playDetectiveProgression, stopProgPreview],
+  );
+
   const loadNewQuestion = useCallback(
     (nextMode: QuizMode, nextDiff: QuizDifficulty, autoPlayAudio: boolean) => {
       stopProgPreview();
@@ -250,6 +304,19 @@ export function PracticeQuiz({
       return;
     }
 
+    if (practiceMode === 'ear-detective') {
+      const step = detectiveChallenge.steps[detectiveCursor];
+      if (step && detectiveHint) {
+        onHighlightQuizNotes(
+          detectiveMatchMode === 'roots' ? [step.bassMidi] : step.rhMidis,
+          step.rootPc,
+        );
+      } else {
+        onHighlightQuizNotes([]);
+      }
+      return;
+    }
+
     if (question.mode === 'play-chord') {
       if (status === 'correct' || hintLevel >= 2) {
         onHighlightQuizNotes(question.targetMidis, question.rootPc);
@@ -278,6 +345,10 @@ export function PracticeQuiz({
     }
   }, [
     currentCardVoicing,
+    detectiveChallenge,
+    detectiveCursor,
+    detectiveHint,
+    detectiveMatchMode,
     hintLevel,
     onHighlightQuizNotes,
     phrase,
@@ -310,6 +381,52 @@ export function PracticeQuiz({
       onAnnounce(`Matched ${currentCardVoicing.fullName}. Rate your recall.`);
     }
   }, [currentCardVoicing, effectiveNotes, onAnnounce, onConsumeRolledNotes, practiceMode, srsMatched]);
+
+  // Evaluate Ear Detective (play-it-by-ear) continuously
+  useEffect(() => {
+    if (practiceMode !== 'ear-detective' || detectiveSolved || effectiveNotes.size === 0) {
+      if (activeNotes.size === 0) detectiveLockRef.current = false;
+      return;
+    }
+    if (detectiveLockRef.current) return;
+    const step = detectiveChallenge.steps[detectiveCursor];
+    if (!step) return;
+    if (evaluateDetectiveInput(step, effectiveNotes, detectiveMatchMode)) {
+      detectiveLockRef.current = true;
+      onConsumeRolledNotes?.();
+      setDetectiveHint(false);
+      const nextIdx = detectiveCursor + 1;
+      if (nextIdx >= detectiveChallenge.steps.length) {
+        setDetectiveCursor(nextIdx);
+        setDetectiveSolved(true);
+        const nextStreak = streak + 1;
+        setStreak(nextStreak);
+        setStatus('correct');
+        setMessage(
+          `Solved "${detectiveChallenge.title}" (${detectiveChallenge.steps.map((s) => s.symbol).join(' – ')}) by ear!`,
+        );
+        onRecordResult(true, nextStreak);
+        onAnnounce(`Solved ${detectiveChallenge.title} by ear!`);
+      } else {
+        setDetectiveCursor(nextIdx);
+        setStatus('correct');
+        setMessage(`✓ Bar ${detectiveCursor + 1} was ${step.symbol} (${step.roman})! Now find Bar ${nextIdx + 1}.`);
+        onAnnounce(`Matched ${step.symbol}`);
+      }
+    }
+  }, [
+    activeNotes.size,
+    detectiveChallenge,
+    detectiveCursor,
+    detectiveMatchMode,
+    detectiveSolved,
+    effectiveNotes,
+    onAnnounce,
+    onConsumeRolledNotes,
+    onRecordResult,
+    practiceMode,
+    streak,
+  ]);
 
   // Evaluate Play-the-Chord mode continuously (uses FM-1 rolled-chord grace when enabled)
   useEffect(() => {
@@ -552,6 +669,8 @@ export function PracticeQuiz({
     lastHwNextRef.current = hardwareNextSeq;
     if (practiceMode === 'phrases') {
       regeneratePhrase();
+    } else if (practiceMode === 'ear-detective') {
+      loadNewDetective(true);
     } else if (practiceMode === 'srs') {
       if (currentCard && (srsRevealed || srsMatched)) {
         onReviewCard(currentCard.id, 'good');
@@ -577,6 +696,13 @@ export function PracticeQuiz({
     } else if (next === 'phrases') {
       stopProgPreview();
       regeneratePhrase();
+    } else if (next === 'ear-detective') {
+      stopProgPreview();
+      setDetectiveCursor(0);
+      setDetectiveHint(false);
+      setDetectiveSolved(false);
+      setStatus('pending');
+      setMessage('');
     } else {
       loadNewQuestion(next, difficulty, false);
     }
@@ -694,9 +820,17 @@ export function PracticeQuiz({
           >
             Ear: Progressions
           </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'ear-detective'}
+            onClick={() => switchMode('ear-detective')}
+          >
+            Ear: Detective
+          </button>
         </div>
 
-        {practiceMode !== 'srs' && practiceMode !== 'phrases' && (
+        {practiceMode !== 'srs' && practiceMode !== 'phrases' && practiceMode !== 'ear-detective' && (
           <label className="control-field" htmlFor="quiz-diff">
             <span>Level</span>
             <select
@@ -948,6 +1082,103 @@ export function PracticeQuiz({
                 onClick={() => regeneratePhrase()}
               >
                 New Phrase
+              </button>
+            </div>
+          </>
+        )}
+
+        {practiceMode === 'ear-detective' && (
+          <>
+            <span className="field-label">
+              Play-It-By-Ear Detective · {detectiveChallenge.genre} ({detectiveChallenge.keyName})
+            </span>
+            <p className="muted" style={{ fontSize: '0.84rem' }}>
+              Listen to the 4-chord progression, then find each{' '}
+              <strong>{detectiveMatchMode === 'roots' ? 'root note' : 'full chord'}</strong> directly
+              on your piano!
+            </p>
+
+            <div className="controls-row">
+              <div className="sub-switcher" role="group" aria-label="Ear detective match mode">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={detectiveMatchMode === 'roots'}
+                  onClick={() => setDetectiveMatchMode('roots')}
+                >
+                  Find Roots (Easy)
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={detectiveMatchMode === 'chords'}
+                  onClick={() => setDetectiveMatchMode('chords')}
+                >
+                  Full Chords (Pro)
+                </button>
+              </div>
+            </div>
+
+            <div className="timeline-strip" style={{ inlineSize: '100%' }}>
+              {detectiveChallenge.steps.map((st, idx) => {
+                const isSolved = idx < detectiveCursor || detectiveSolved;
+                const isActive = !detectiveSolved && idx === detectiveCursor;
+                return (
+                  <button
+                    key={`det-${st.index}`}
+                    type="button"
+                    className={`timeline-step ${isActive ? 'is-active' : ''} ${isSolved ? 'is-done' : ''}`}
+                    onClick={() =>
+                      pianoEngine.playChord([st.bassMidi, ...st.rhMidis], 950, 20)
+                    }
+                  >
+                    <span className="step-roman">
+                      {isSolved ? `✓ ${st.roman}` : `Bar ${idx + 1}`}
+                    </span>
+                    <span className="step-symbol">{isSolved ? st.symbol : '?'}</span>
+                    <span className="step-sub">
+                      {isSolved ? 'Matched' : isActive ? 'Tap to hear' : 'Locked'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => playDetectiveProgression(detectiveChallenge)}
+              >
+                ▶ Hear 4-Bar Loop
+              </button>
+              {!detectiveSolved && detectiveChallenge.steps[detectiveCursor] && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    const st = detectiveChallenge.steps[detectiveCursor];
+                    pianoEngine.playChord([st.bassMidi, ...st.rhMidis], 950, 20);
+                  }}
+                >
+                  ▶ Hear Bar {detectiveCursor + 1}
+                </button>
+              )}
+              {!detectiveSolved && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setDetectiveHint((h) => !h)}
+                >
+                  {detectiveHint ? 'Hide Key Hint' : 'Show Key Hint'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => loadNewDetective(true)}
+              >
+                New Mystery Loop ▶
               </button>
             </div>
           </>

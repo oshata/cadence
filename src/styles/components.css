@@ -2052,6 +2052,193 @@
     color: var(--color-ink-muted);
   }
 
+  /* Wave-12: Vaporwave FX Rack, Expression Balance/Swell, Chord Pads & Songs Favorites/Sparkline */
+  .fx-sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.65rem;
+  }
+
+  .balance-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .balance-row {
+    display: grid;
+    grid-template-columns: 34px 1fr auto;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .balance-track {
+    block-size: 0.9rem;
+    border-radius: 999px;
+    background-color: var(--color-subtle);
+    border: 1px solid var(--color-border-strong);
+    overflow: hidden;
+  }
+
+  .balance-fill {
+    block-size: 100%;
+    border-radius: 999px;
+    transition: inline-size 120ms ease;
+
+    &.is-lh {
+      background-color: var(--color-secondary);
+    }
+    &.is-rh {
+      background-color: var(--color-accent);
+    }
+  }
+
+  .swell-chart {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.55rem;
+    block-size: 118px;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border);
+  }
+
+  .swell-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    block-size: 100%;
+  }
+
+  .swell-track {
+    position: relative;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    max-inline-size: 2rem;
+    display: flex;
+    align-items: flex-end;
+    background-color: var(--color-subtle);
+    border-radius: 5px;
+    border: 1px solid var(--color-border-strong);
+    overflow: hidden;
+  }
+
+  .swell-target-line {
+    position: absolute;
+    inset-inline: 0;
+    block-size: 2px;
+    background-color: var(--color-secondary);
+    z-index: 2;
+  }
+
+  .swell-fill {
+    inline-size: 100%;
+    background: linear-gradient(180deg, var(--color-accent) 0%, var(--color-secondary) 100%);
+    transition: block-size 120ms ease;
+  }
+
+  .chord-pad-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    background-color: color-mix(in oklab, var(--color-canvas) 82%, var(--color-surface));
+    border-block-end: 1px solid var(--color-border-strong);
+  }
+
+  .chord-pad-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .chord-pads-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(56px, 1fr));
+    gap: 0.35rem;
+    flex: 1 1 380px;
+  }
+
+  .chord-pad-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.05rem;
+    padding: 0.35rem 0.25rem;
+    min-block-size: 2.65rem;
+    border-radius: var(--radius-xs);
+    border: 1px solid color-mix(in oklab, var(--color-secondary) 45%, var(--color-border-strong));
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+
+    &:hover {
+      border-color: var(--color-accent);
+    }
+
+    &.is-pressed {
+      background-color: var(--color-accent);
+      color: var(--color-accent-ink);
+      border-color: var(--color-accent);
+      box-shadow: var(--glow-accent);
+    }
+  }
+
+  .chord-pad-roman {
+    font-size: 0.65rem;
+    font-weight: 700;
+    opacity: 0.8;
+  }
+
+  .chord-pad-symbol {
+    font-size: 0.84rem;
+    line-height: 1.1;
+  }
+
+  .song-search-row {
+    align-items: center;
+  }
+
+  .song-fav-btn {
+    position: absolute;
+    inset-block-start: 0.32rem;
+    inset-inline-end: 0.32rem;
+    background-color: color-mix(in oklab, var(--color-surface) 90%, transparent);
+    color: var(--color-ink-muted);
+
+    &.is-fav {
+      color: #f5c451;
+      border-color: #f5c451;
+    }
+  }
+
+  .history-spark-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .history-sparkline {
+    inline-size: 100%;
+    block-size: 30px;
+    background-color: var(--color-surface);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border);
+  }
+
+  .history-spark-line {
+    stroke: var(--color-success);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

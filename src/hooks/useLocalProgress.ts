@@ -41,10 +41,12 @@ export interface PersistedState {
   synthEnabled: boolean;
   metronomeEnabled: boolean;
   visualizerEnabled: boolean;
+  chordPadsEnabled: boolean;
   autoAdvance: boolean;
   midiShortcutsEnabled: boolean;
   customProgressions: ProgressionDef[];
   importedSongs: SongDef[];
+  favoriteSongIds: string[];
   songMastery: Record<string, SongMasteryRecord>;
   srsDeck: SrsCard[];
   dailyLog: DailyPracticeLog;
@@ -67,10 +69,12 @@ function createDefaultState(): PersistedState {
     synthEnabled: true,
     metronomeEnabled: false,
     visualizerEnabled: true,
+    chordPadsEnabled: false,
     autoAdvance: true,
     midiShortcutsEnabled: true,
     customProgressions: [],
     importedSongs: [],
+    favoriteSongIds: [],
     songMastery: {},
     srsDeck: createDefaultSrsDeck(),
     dailyLog: {},
@@ -124,6 +128,8 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
         typeof parsed.metronomeEnabled === 'boolean' ? parsed.metronomeEnabled : false,
       visualizerEnabled:
         typeof parsed.visualizerEnabled === 'boolean' ? parsed.visualizerEnabled : true,
+      chordPadsEnabled:
+        typeof parsed.chordPadsEnabled === 'boolean' ? parsed.chordPadsEnabled : false,
       autoAdvance:
         typeof parsed.autoAdvance === 'boolean' ? parsed.autoAdvance : true,
       midiShortcutsEnabled:
@@ -147,6 +153,9 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
               Array.isArray(s.notes) &&
               s.notes.length > 0,
           )
+        : [],
+      favoriteSongIds: Array.isArray(parsed.favoriteSongIds)
+        ? parsed.favoriteSongIds.filter((id): id is string => typeof id === 'string')
         : [],
       songMastery:
         parsed.songMastery && typeof parsed.songMastery === 'object'
@@ -283,7 +292,20 @@ export function useLocalProgress() {
     setState((prev) => ({
       ...prev,
       importedSongs: prev.importedSongs.filter((s) => s.id !== id),
+      favoriteSongIds: prev.favoriteSongIds.filter((fid) => fid !== id),
     }));
+  }, []);
+
+  const toggleFavoriteSong = useCallback((songId: string) => {
+    setState((prev) => {
+      const exists = prev.favoriteSongIds.includes(songId);
+      return {
+        ...prev,
+        favoriteSongIds: exists
+          ? prev.favoriteSongIds.filter((id) => id !== songId)
+          : [...prev.favoriteSongIds, songId],
+      };
+    });
   }, []);
 
   const recordSongMastery = useCallback((attempt: SongAttemptSummary) => {
@@ -337,6 +359,7 @@ export function useLocalProgress() {
     deleteCustomProgression,
     addImportedSong,
     deleteImportedSong,
+    toggleFavoriteSong,
     recordSongMastery,
     replaceAllState,
     reviewCard,

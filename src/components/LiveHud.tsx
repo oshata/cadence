@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  FX_PRESETS,
+  getFxPresetSettings,
+  type FxPresetId,
+  type FxSettings,
+} from '../audio/fxPresets';
+import {
   GROOVE_PRESETS,
   grooveEngine,
   type GroovePresetId,
@@ -31,6 +37,8 @@ interface LiveHudProps {
   muted: boolean;
   typingEnabled: boolean;
   visualizerEnabled: boolean;
+  chordPadsEnabled: boolean;
+  fxSettings: FxSettings;
   groovePreset: GroovePresetId;
   grooveBpm: number;
   groovePlaying: boolean;
@@ -50,6 +58,8 @@ interface LiveHudProps {
   onStopSound: () => void;
   onToggleTyping: () => void;
   onToggleVisualizer: () => void;
+  onToggleChordPads: () => void;
+  onFxSettingsChange: (next: FxSettings) => void;
   onGroovePresetChange: (preset: GroovePresetId) => void;
   onGrooveBpmChange: (bpm: number) => void;
   onToggleGroovePlay: () => void;
@@ -73,6 +83,8 @@ export function LiveHud({
   muted,
   typingEnabled,
   visualizerEnabled,
+  chordPadsEnabled,
+  fxSettings,
   groovePreset,
   grooveBpm,
   groovePlaying,
@@ -92,6 +104,8 @@ export function LiveHud({
   onStopSound,
   onToggleTyping,
   onToggleVisualizer,
+  onToggleChordPads,
+  onFxSettingsChange,
   onGroovePresetChange,
   onGrooveBpmChange,
   onToggleGroovePlay,
@@ -473,6 +487,113 @@ export function LiveHud({
             >
               Visualizer {visualizerEnabled ? 'On' : 'Off'}
             </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={chordPadsEnabled}
+              onClick={onToggleChordPads}
+            >
+              Chord Pads {chordPadsEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div className="hud-popover-divider" />
+          <span className="field-label">Vaporwave FX Rack</span>
+          <div className="controls-row">
+            <label className="control-field" htmlFor="hud-fx-preset" style={{ flex: '1 1 180px' }}>
+              <span>FX</span>
+              <select
+                id="hud-fx-preset"
+                value={fxSettings.presetId}
+                onChange={(e) => {
+                  const val = e.target.value as FxPresetId;
+                  if (val !== 'custom') {
+                    onFxSettingsChange(getFxPresetSettings(val));
+                  }
+                }}
+              >
+                {FX_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+                {fxSettings.presetId === 'custom' && <option value="custom">Custom FX</option>}
+              </select>
+            </label>
+          </div>
+          <div className="fx-sliders-grid">
+            <label className="dx7-slider-row" htmlFor="fx-chorus">
+              <span>Chorus {Math.round(fxSettings.chorus * 100)}%</span>
+              <input
+                id="fx-chorus"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={fxSettings.chorus}
+                onChange={(e) =>
+                  onFxSettingsChange({
+                    ...fxSettings,
+                    presetId: 'custom',
+                    chorus: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="dx7-slider-row" htmlFor="fx-delay">
+              <span>Echo {Math.round(fxSettings.delay * 100)}%</span>
+              <input
+                id="fx-delay"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={fxSettings.delay}
+                onChange={(e) =>
+                  onFxSettingsChange({
+                    ...fxSettings,
+                    presetId: 'custom',
+                    delay: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="dx7-slider-row" htmlFor="fx-reverb">
+              <span>Reverb {Math.round(fxSettings.reverb * 100)}%</span>
+              <input
+                id="fx-reverb"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={fxSettings.reverb}
+                onChange={(e) =>
+                  onFxSettingsChange({
+                    ...fxSettings,
+                    presetId: 'custom',
+                    reverb: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="dx7-slider-row" htmlFor="fx-warmth">
+              <span>Warmth {Math.round(fxSettings.warmth * 100)}%</span>
+              <input
+                id="fx-warmth"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={fxSettings.warmth}
+                onChange={(e) =>
+                  onFxSettingsChange({
+                    ...fxSettings,
+                    presetId: 'custom',
+                    warmth: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
           </div>
 
           <div className="hud-popover-divider" />

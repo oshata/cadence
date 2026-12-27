@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import {
+  computeHandBalance,
+  evaluateSwellCurve,
+  type SwellDirection,
+  type VelocitySample,
+} from '../music/expressionCoach';
+import {
   INDEPENDENCE_DRILLS,
   evaluateIndependenceHit,
 } from '../music/handIndependence';
@@ -25,6 +31,7 @@ export function HandIndependenceLab({
   onPlaybackNotesChange,
   onAnnounce,
 }: HandIndependenceLabProps) {
+  const [labTab, setLabTab] = useState<'rhythm' | 'expression'>('rhythm');
   const [drillId, setDrillId] = useState(INDEPENDENCE_DRILLS[0].id);
   const [bpm, setBpm] = useState(INDEPENDENCE_DRILLS[0].defaultBpm);
   const [handFocus, setHandFocus] = useState<'both' | 'lh' | 'rh'>('both');
@@ -32,6 +39,13 @@ export function HandIndependenceLab({
   const [activeSub, setActiveSub] = useState(0);
   const [stats, setStats] = useState({ lhHits: 0, lhTotal: 0, rhHits: 0, rhTotal: 0 });
   const [lastFeedback, setLastFeedback] = useState<string>('');
+
+  // Expression & Hand-Balance Coach state
+  const [balanceSamples, setBalanceSamples] = useState<VelocitySample[]>([]);
+  const [swellDir, setSwellDir] = useState<SwellDirection>('crescendo');
+  const [swellVels, setSwellVels] = useState<number[]>([]);
+  const labTabRef = useRef(labTab);
+  labTabRef.current = labTab;
 
   const drill = useMemo(
     () => INDEPENDENCE_DRILLS.find((d) => d.id === drillId) ?? INDEPENDENCE_DRILLS[0],
@@ -82,12 +96,22 @@ export function HandIndependenceLab({
     });
   }, [activeSub, drill, handFocus, onHighlightGuide]);
 
-  // Evaluate live user notes in Practice mode
+  // Evaluate live user notes in Practice mode or Expression Coach
   useEffect(() => {
     if (!lastNoteEvent || lastNoteEvent.type !== 'on' || lastNoteEvent.seq === lastSeqRef.current) {
       return;
     }
     lastSeqRef.current = lastNoteEvent.seq;
+    if (labTabRef.current === 'expression') {
+      setBalanceSamples((prev) => [
+        ...prev.slice(-15),
+        { midi: lastNoteEvent.midi, velocity: lastNoteEvent.velocity },
+      ]);
+      setSwellVels((prev) =>
+        prev.length >= 5 ? [lastNoteEvent.velocity] : [...prev, lastNoteEvent.velocity],
+      );
+      return;
+    }
     if (modeRef.current !== 'practice') return;
 
     const evalRes = evaluateIndependenceHit(lastNoteEvent.midi, subRef.current, drillRef.current);
@@ -153,10 +177,181 @@ export function HandIndependenceLab({
 
   const lhAcc = stats.lhTotal > 0 ? Math.round((stats.lhHits / stats.lhTotal) * 100) : 100;
   const rhAcc = stats.rhTotal > 0 ? Math.round((stats.rhHits / stats.rhTotal) * 100) : 100;
+  const balance = useMemo(() => computeHandBalance(balanceSamples, 60), [balanceSamples]);
+  const swellEval = useMemo(
+    () => (swellVels.length >= 5 ? evaluateSwellCurve(swellVels, swellDir) : null),
+    [swellDir, swellVels],
+  );
+  const swellTargets =
+    swellDir === 'crescendo' ? [25, 42, 60, 78, 94] : [94, 78, 60, 42, 25];
 
   return (
     <div className="section-stack">
-      <div className="explorer-grid">
+      <div className="sub-switcher" role="group" aria-label="Coordination lab mode">
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={labTab === 'rhythm'}
+          onClick={() => setLabTab('rhythm')}
+        >
+          Rhythm Coordination
+        </button>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={labTab === 'expression'}
+          onClick={() => {
+            stop();
+            setLabTab('expression');
+          }}
+        >
+          Expression &amp; Balance Coach
+        </button>
+      </div>
+
+      {labTab === 'expression' ? (
+        <div className="explorer-grid">
+          <div className="section-stack">
+            <div className="info-card">
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <div>
+                  <span className="field-label">1. Melody vs Accompaniment Balance</span>
+                  <h2 className="chord-title-lg" style={{ fontSize: '1.3rem' }}>
+                    RH / LH Touch Balance
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setBalanceSamples([])}
+                >
+                  Reset Meter
+                </button>
+              </div>
+
+              <div className="balance-bars">
+                <div className="balance-row">
+                  <span className="indep-lane-label is-lh">LH</span>
+                  <div className="balance-track">
+                    <div
+                      className="balance-fill is-lh"
+                      style={{ inlineSize: `${balance.lhAvgPct}%` }}
+                    />
+                  </div>
+                  <strong style={{ minInlineSize: '2.6rem', textAlign: 'end' }}>
+                    {balance.lhAvgPct}%
+                  </strong>
+                </div>
+                <div className="balance-row">
+                  <span className="indep-lane-label is-rh">RH</span>
+                  <div className="balance-track">
+                    <div
+                      className="balance-fill is-rh"
+                      style={{ inlineSize: `${balance.rhAvgPct}%` }}
+                    />
+                  </div>
+                  <strong style={{ minInlineSize: '2.6rem', textAlign: 'end' }}>
+                    {balance.rhAvgPct}%
+                  </strong>
+                </div>
+              </div>
+
+              <div
+                className={`feedback-banner ${
+                  balance.verdict === 'melody-clear'
+                    ? 'is-success'
+                    : balance.verdict === 'lh-heavy'
+                      ? 'is-error'
+                      : 'is-info'
+                }`}
+              >
+                <span aria-hidden="true">
+                  {balance.verdict === 'melody-clear' ? '✓' : '♪'}
+                </span>
+                <span>{balance.feedback}</span>
+              </div>
+            </div>
+          </div>
+
+          <aside className="info-card" aria-label="Dynamic swell phrasing drill">
+            <div>
+              <span className="field-label">2. Velocity Phrasing Swell (5 Notes)</span>
+              <h2 className="chord-title-lg" style={{ fontSize: '1.3rem' }}>
+                {swellDir === 'crescendo' ? 'Crescendo (pp → ff)' : 'Decrescendo (ff → pp)'}
+              </h2>
+            </div>
+
+            <div className="controls-row">
+              <div className="sub-switcher" role="group" aria-label="Swell direction">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={swellDir === 'crescendo'}
+                  onClick={() => {
+                    setSwellDir('crescendo');
+                    setSwellVels([]);
+                  }}
+                >
+                  Crescendo ↗
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={swellDir === 'decrescendo'}
+                  onClick={() => {
+                    setSwellDir('decrescendo');
+                    setSwellVels([]);
+                  }}
+                >
+                  Decrescendo ↘
+                </button>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setSwellVels([])}>
+                Clear
+              </button>
+            </div>
+
+            <div className="swell-chart" aria-label="5-note velocity swell bars">
+              {swellTargets.map((targetPct, idx) => {
+                const actualPct =
+                  swellVels[idx] !== undefined ? Math.round(swellVels[idx] * 100) : 0;
+                return (
+                  <div key={`sw-${idx}`} className="swell-col">
+                    <div className="swell-track">
+                      <div
+                        className="swell-target-line"
+                        style={{ insetBlockEnd: `${targetPct}%` }}
+                        aria-hidden="true"
+                      />
+                      <div
+                        className="swell-fill"
+                        style={{ blockSize: `${actualPct}%` }}
+                      />
+                    </div>
+                    <span className="muted" style={{ fontSize: '0.68rem' }}>
+                      {actualPct > 0 ? `${actualPct}%` : `#${idx + 1}`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div
+              className={`feedback-banner ${
+                swellEval ? (swellEval.passed ? 'is-success' : 'is-info') : 'is-info'
+              }`}
+            >
+              <span aria-hidden="true">{swellEval?.passed ? '✓' : '♪'}</span>
+              <span>
+                {swellEval
+                  ? swellEval.feedback
+                  : `Play 5 notes on your velocity-sensitive FM-1 (${swellVels.length}/5 captured).`}
+              </span>
+            </div>
+          </aside>
+        </div>
+      ) : (
+        <div className="explorer-grid">
         <div className="section-stack">
           <div className="field-block">
             <span className="field-label">1. Choose Coordination Drill</span>
@@ -327,6 +522,7 @@ export function HandIndependenceLab({
           )}
         </aside>
       </div>
+      )}
     </div>
   );
 }

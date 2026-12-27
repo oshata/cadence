@@ -1,6 +1,11 @@
 import { midiToFreq } from '../music/theory';
 import { startDx7LiveVoice, type LiveDx7VoiceHandle } from './dx7PreviewSynth';
 import { STARTER_DX7_PATCHES, type Dx7Voice } from './dx7Sysex';
+import {
+  DEFAULT_FX_SETTINGS,
+  warmthToCutoffHz,
+  type FxSettings,
+} from './fxPresets';
 import { pianoSampler, type SamplerProgress } from './pianoSampler';
 import { PracticeAudioRecorder, type RecordedTake } from './wavRecorder';
 
@@ -35,6 +40,10 @@ class PianoEngine {
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
+  private warmthFilter: BiquadFilterNode | null = null;
+  private chorusGain: GainNode | null = null;
+  private echoGain: GainNode | null = null;
+  private fxSettings: FxSettings = { ...DEFAULT_FX_SETTINGS };
   private noiseBuffer: AudioBuffer | null = null;
 
   private activeVoices = new Map<number, ActiveVoice[]>();
@@ -69,7 +78,35 @@ class PianoEngine {
       this.dryGain = this.ctx.createGain();
       this.wetGain = this.ctx.createGain();
       this.reverbNode = this.ctx.createConvolver();
-      this.reverbNode.buffer = this.createImpulseResponse(this.ctx, 1.45, 2.8);
+      this.reverbNode.buffer = this.createImpulseResponse(this.ctx, 1.65, 2.5);
+
+      // Vaporwave FX chain: Lo-Fi Warmth LP filter + Stereo Chorus + Tape Echo
+      this.warmthFilter = this.ctx.createBiquadFilter();
+      this.warmthFilter.type = 'lowpass';
+      this.warmthFilter.frequency.value = warmthToCutoffHz(this.fxSettings.warmth);
+      this.warmthFilter.Q.value = 0.7;
+
+      const chorusDelay = this.ctx.createDelay(0.1);
+      chorusDelay.delayTime.value = 0.016;
+      const chorusLfo = this.ctx.createOscillator();
+      const chorusDepth = this.ctx.createGain();
+      chorusLfo.frequency.value = 0.65;
+      chorusDepth.gain.value = 0.0038;
+      chorusLfo.connect(chorusDepth);
+      chorusDepth.connect(chorusDelay.delayTime);
+      chorusLfo.start();
+      this.chorusGain = this.ctx.createGain();
+      this.chorusGain.gain.value = 0;
+
+      const echoDelay = this.ctx.createDelay(1.0);
+      echoDelay.delayTime.value = 0.34;
+      const echoTone = this.ctx.createBiquadFilter();
+      echoTone.type = 'lowpass';
+      echoTone.frequency.value = 2600;
+      const echoFeedback = this.ctx.createGain();
+      echoFeedback.gain.value = 0.32;
+      this.echoGain = this.ctx.createGain();
+      this.echoGain.gain.value = 0;
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
@@ -80,9 +117,22 @@ class PianoEngine {
         this.analyser.smoothingTimeConstant = 0.8;
       }
 
-      this.compressor.connect(this.dryGain);
-      this.compressor.connect(this.reverbNode);
+      this.compressor.connect(this.warmthFilter);
+      this.warmthFilter.connect(this.dryGain);
+      this.warmthFilter.connect(this.reverbNode);
       this.reverbNode.connect(this.wetGain);
+
+      this.warmthFilter.connect(chorusDelay);
+      chorusDelay.connect(this.chorusGain);
+      this.chorusGain.connect(this.masterGain);
+
+      this.warmthFilter.connect(echoDelay);
+      echoDelay.connect(echoTone);
+      echoTone.connect(echoFeedback);
+      echoFeedback.connect(echoDelay);
+      echoTone.connect(this.echoGain);
+      this.echoGain.connect(this.masterGain);
+
       this.dryGain.connect(this.masterGain);
       this.wetGain.connect(this.masterGain);
       if (this.analyser) {
@@ -94,6 +144,7 @@ class PianoEngine {
 
       this.noiseBuffer = this.createHammerNoiseBuffer(this.ctx);
       this.applyPresetMix();
+      this.applyFxNodes();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -103,7 +154,47 @@ class PianoEngine {
     return this.ctx;
   }
 
+  private applyFxNodes(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const { chorus, delay, reverb, warmth } = this.fxSettings;
+    if (this.warmthFilter) {
+      this.warmthFilter.frequency.setTargetAtTime(warmthToCutoffHz(warmth), now, 0.03);
+    }
+    if (this.chorusGain) {
+      this.chorusGain.gain.setTargetAtTime(chorus * 0.48, now, 0.03);
+    }
+    if (this.echoGain) {
+      this.echoGain.gain.setTargetAtTime(delay * 0.44, now, 0.03);
+    }
+    if (this.wetGain && this.dryGain) {
+      const wet = 0.08 + reverb * 0.72;
+      const dry = Math.max(0.55, 0.92 - reverb * 0.25);
+      this.wetGain.gain.setTargetAtTime(wet, now, 0.03);
+      this.dryGain.gain.setTargetAtTime(dry, now, 0.03);
+    }
+  }
+
+  public setFxSettings(next: FxSettings): void {
+    this.fxSettings = {
+      presetId: next.presetId,
+      chorus: Math.max(0, Math.min(1, next.chorus)),
+      delay: Math.max(0, Math.min(1, next.delay)),
+      reverb: Math.max(0, Math.min(1, next.reverb)),
+      warmth: Math.max(0, Math.min(1, next.warmth)),
+    };
+    this.applyFxNodes();
+  }
+
+  public getFxSettings(): FxSettings {
+    return { ...this.fxSettings };
+  }
+
   private applyPresetMix(): void {
+    if (this.fxSettings.presetId !== 'studio') {
+      this.applyFxNodes();
+      return;
+    }
     if (!this.dryGain || !this.wetGain || !this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.preset === 'felt') {

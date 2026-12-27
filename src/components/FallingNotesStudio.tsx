@@ -51,7 +51,8 @@ import { SongSheetView, type SheetBarChord } from './SongSheetView';
 
 export type SongPracticeMode = 'wait' | 'flow' | 'listen';
 export type SongVisualMode = 'roll' | 'staff' | 'split';
-type SongCategoryFilter = 'all' | 'jrpg' | 'vaporwave' | 'classic-jazz' | 'imported';
+type SongCategoryFilter = 'all' | 'favorites' | 'jrpg' | 'vaporwave' | 'classic-jazz' | 'imported';
+type SongSortMode = 'default' | 'title' | 'bpm' | 'level';
 
 export interface SongSessionState {
   songId: string;
@@ -80,6 +81,8 @@ export interface SongSessionState {
 interface FallingNotesControlsProps {
   session: SongSessionState;
   importedSongs: readonly SongDef[];
+  favoriteSongIds?: readonly string[];
+  onToggleFavoriteSong?: (songId: string) => void;
   songMastery: Readonly<Record<string, SongMasteryRecord>>;
   smartFitEnabled: boolean;
   smartFitFoldedCount: number;
@@ -114,6 +117,8 @@ interface FallingNotesControlsProps {
 export function FallingNotesControls({
   session,
   importedSongs,
+  favoriteSongIds = [],
+  onToggleFavoriteSong,
   songMastery,
   smartFitEnabled,
   smartFitFoldedCount,
@@ -148,18 +153,47 @@ export function FallingNotesControls({
   const [pendingDraft, setPendingDraft] = useState<ParsedScoreDraft | null>(null);
   const [draftAssignments, setDraftAssignments] = useState<Record<string, TrackHandAssignment>>({});
   const [categoryFilter, setCategoryFilter] = useState<SongCategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SongSortMode>('default');
   const allSongs = useMemo(() => [...importedSongs, ...SONGS], [importedSongs]);
+  const favoriteSet = useMemo(() => new Set(favoriteSongIds), [favoriteSongIds]);
   const visibleSongs = useMemo(() => {
-    if (categoryFilter === 'all') return allSongs;
-    if (categoryFilter === 'imported') return importedSongs;
-    if (categoryFilter === 'jrpg') {
-      return allSongs.filter((s) => s.category === 'jrpg');
+    let list: readonly SongDef[] = allSongs;
+    if (categoryFilter === 'favorites') {
+      list = allSongs.filter((s) => favoriteSet.has(s.id));
+    } else if (categoryFilter === 'imported') {
+      list = importedSongs;
+    } else if (categoryFilter === 'jrpg') {
+      list = allSongs.filter((s) => s.category === 'jrpg');
+    } else if (categoryFilter === 'vaporwave') {
+      list = allSongs.filter((s) => s.category === 'vaporwave');
+    } else if (categoryFilter === 'classic-jazz') {
+      list = allSongs.filter((s) => s.category === 'classic' || s.category === 'jazz');
     }
-    if (categoryFilter === 'vaporwave') {
-      return allSongs.filter((s) => s.category === 'vaporwave');
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (s) =>
+          s.title.toLowerCase().includes(q) ||
+          s.composer.toLowerCase().includes(q) ||
+          s.keyLabel.toLowerCase().includes(q) ||
+          s.level.toLowerCase().includes(q),
+      );
     }
-    return allSongs.filter((s) => s.category === 'classic' || s.category === 'jazz');
-  }, [allSongs, categoryFilter, importedSongs]);
+
+    if (sortMode === 'title') {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (sortMode === 'bpm') {
+      return [...list].sort((a, b) => a.bpm - b.bpm);
+    }
+    if (sortMode === 'level') {
+      const rank = (lvl: string) => (lvl === 'Beginner' ? 0 : 1);
+      return [...list].sort((a, b) => rank(a.level) - rank(b.level) || a.title.localeCompare(b.title));
+    }
+    return list;
+  }, [allSongs, categoryFilter, favoriteSet, importedSongs, searchQuery, sortMode]);
 
   const baseSong = allSongs.find((s) => s.id === session.songId) ?? SONGS[0];
   const song = useMemo(
@@ -344,6 +378,33 @@ export function FallingNotesControls({
             </section>
           )}
 
+          <div className="controls-row song-search-row">
+            <label className="control-field" htmlFor="song-search-input" style={{ flex: '1 1 200px' }}>
+              <span>Search</span>
+              <input
+                id="song-search-input"
+                type="search"
+                className="text-input"
+                placeholder="Song, key, style…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </label>
+            <label className="control-field" htmlFor="song-sort-select">
+              <span>Sort</span>
+              <select
+                id="song-sort-select"
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SongSortMode)}
+              >
+                <option value="default">Curated</option>
+                <option value="title">Title A–Z</option>
+                <option value="bpm">Tempo (BPM ↑)</option>
+                <option value="level">Beginner First</option>
+              </select>
+            </label>
+          </div>
+
           <div className="sub-switcher song-filter-row" role="group" aria-label="Filter songs by style">
             <button
               type="button"
@@ -352,6 +413,14 @@ export function FallingNotesControls({
               onClick={() => setCategoryFilter('all')}
             >
               All ({allSongs.length})
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={categoryFilter === 'favorites'}
+              onClick={() => setCategoryFilter('favorites')}
+            >
+              ★ Favorites ({allSongs.filter((s) => favoriteSet.has(s.id)).length})
             </button>
             <button
               type="button"
@@ -391,8 +460,14 @@ export function FallingNotesControls({
           </div>
 
           <div className="progression-presets songs-grid-scroll">
+            {visibleSongs.length === 0 && (
+              <p className="muted" style={{ fontSize: '0.82rem', padding: '0.5rem' }}>
+                No songs match this filter. Clear search or star songs to build your Favorites list.
+              </p>
+            )}
             {visibleSongs.map((s) => {
               const isImported = s.id.startsWith('imported-');
+              const isFav = favoriteSet.has(s.id);
               const stars = songMastery[s.id]?.stars ?? 0;
               return (
                 <div key={s.id} className="preset-card-wrap">
@@ -403,7 +478,7 @@ export function FallingNotesControls({
                     onClick={() => onSelectSong(s.id)}
                   >
                     <span className="preset-genre">
-                      {s.level} · {s.keyLabel}
+                      {s.level} · {s.keyLabel} · {s.bpm} BPM
                       {stars > 0 && (
                         <>
                           {' · '}
@@ -417,6 +492,18 @@ export function FallingNotesControls({
                     <span className="preset-name">{s.title}</span>
                     <span className="preset-roman">{s.composer}</span>
                   </button>
+                  {onToggleFavoriteSong && (
+                    <button
+                      type="button"
+                      className={`mini-icon-btn song-fav-btn ${isFav ? 'is-fav' : ''}`}
+                      aria-pressed={isFav}
+                      aria-label={isFav ? `Unfavorite ${s.title}` : `Favorite ${s.title}`}
+                      onClick={() => onToggleFavoriteSong(s.id)}
+                      style={isImported ? { insetInlineEnd: '2.1rem' } : undefined}
+                    >
+                      {isFav ? '★' : '☆'}
+                    </button>
+                  )}
                   {isImported && (
                     <button
                       type="button"
@@ -685,6 +772,31 @@ export function FallingNotesControls({
                 {'☆'.repeat(3 - mastery.stars)}
               </span>
             </div>
+            {mastery.history && mastery.history.length >= 2 && (() => {
+              const pts = mastery.history!;
+              const poly = pts
+                .map((p, i) => {
+                  const x = 6 + (i / Math.max(1, pts.length - 1)) * 188;
+                  const y = 30 - (Math.max(0, Math.min(100, p.accuracyPct)) / 100) * 24;
+                  return `${x.toFixed(1)},${y.toFixed(1)}`;
+                })
+                .join(' ');
+              return (
+                <div className="history-spark-wrap">
+                  <span className="muted" style={{ fontSize: '0.68rem' }}>
+                    Last {pts.length} runs ({pts[0].accuracyPct}% → {pts[pts.length - 1].accuracyPct}%)
+                  </span>
+                  <svg
+                    viewBox="0 0 200 34"
+                    className="history-sparkline"
+                    role="img"
+                    aria-label={`Recent accuracy history across ${pts.length} runs`}
+                  >
+                    <polyline points={poly} fill="none" className="history-spark-line" />
+                  </svg>
+                </div>
+              );
+            })()}
             {trickyRange && (
               <button
                 type="button"

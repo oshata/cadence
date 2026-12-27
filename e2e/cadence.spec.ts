@@ -70,20 +70,26 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: /Practice Pattern in Songs/ }).click();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
 
-    // Switch to Songs -> check Vaporwave filter + Easy Bass toggle + JRPG Etudes
+    // Switch to Songs -> check Search, Favorites, Vaporwave filter + Easy Bass toggle + JRPG Etudes
     await page.getByRole('tab', { name: 'Songs' }).click();
+    await page.locator('#song-search-input').fill('Midnight');
+    await expect(page.locator('.preset-card', { hasText: 'Midnight Mall 1989' })).toBeVisible();
+    await page.getByRole('button', { name: 'Favorite Midnight Mall 1989' }).click();
+    await page.locator('#song-search-input').fill('');
+    await page.getByRole('button', { name: /★ Favorites \(1\)/ }).click();
+    await expect(page.locator('.preset-card', { hasText: 'Midnight Mall 1989' })).toBeVisible();
     await page.getByRole('button', { name: /Vaporwave \(/ }).click();
-    await expect(page.getByRole('button', { name: /Midnight Mall 1989/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Neon Rain City Pop/ })).toBeVisible();
+    await expect(page.locator('.preset-card', { hasText: 'Midnight Mall 1989' })).toBeVisible();
+    await expect(page.locator('.preset-card', { hasText: 'Neon Rain City Pop' })).toBeVisible();
     await page.getByRole('button', { name: 'Easy Bass' }).click();
     await expect(page.getByRole('button', { name: 'Easy Bass' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Full', exact: true }).click();
     await page.getByRole('button', { name: /JRPG Etudes/ }).click();
-    await expect(page.getByRole('button', { name: /Starlight Piano Ballad/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Melancholy Ruins Nocturne/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Wind Across Eras/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Shoreline Celtic Waltz/ })).toBeVisible();
-    await page.getByRole('button', { name: /Crystal Prelude \(RPG\)/ }).click();
+    await expect(page.locator('.preset-card', { hasText: 'Starlight Piano Ballad' })).toBeVisible();
+    await expect(page.locator('.preset-card', { hasText: 'Melancholy Ruins Nocturne' })).toBeVisible();
+    await expect(page.locator('.preset-card', { hasText: 'Wind Across Eras' })).toBeVisible();
+    await expect(page.locator('.preset-card', { hasText: 'Shoreline Celtic Waltz' })).toBeVisible();
+    await page.locator('.preset-card', { hasText: 'Crystal Prelude (RPG)' }).click();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-jrpg.png`, fullPage: true });
@@ -120,13 +126,22 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-focus.png`, fullPage: true });
     await page.getByRole('button', { name: 'Exit Focus' }).click();
 
-    // Verify HUD Controls popover opens cleanly with Backing Groove & Visualizer toggle
+    // Verify HUD Controls popover opens cleanly with Vaporwave FX Rack, Chord Pads, Backing Groove & Visualizer toggle
     await page.getByRole('button', { name: /Controls/ }).click();
     await expect(page.locator('#hud-controls-popover')).toBeVisible();
+    await expect(page.locator('#hud-fx-preset')).toBeVisible();
+    await page.locator('#hud-fx-preset').selectOption('vaporwave-vhs');
+    await page.getByRole('button', { name: /Chord Pads/ }).click();
     await expect(page.locator('#hud-groove-select')).toBeVisible();
     await expect(page.getByRole('button', { name: /Visualizer/ })).toBeVisible();
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByLabel('Ambient audio visualizer')).toBeVisible();
+    await expect(page.getByLabel('One-tap diatonic chord pads')).toBeVisible();
+    await page.screenshot({ path: `${QA_DIR}/desktop-chord-pads.png`, fullPage: true });
+    // Toggle Chord Pads back off cleanly
+    await page.getByRole('button', { name: /Controls/ }).click();
+    await page.getByRole('button', { name: /Chord Pads/ }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
 
     // Verify "Open Chords in Lead Sheets" transfers harmony cleanly and switch back to Songs
     await page.getByRole('button', { name: 'Open Chords in Lead Sheets' }).click();
@@ -164,11 +179,18 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByRole('button', { name: /FF-Style Descending Bass Ballads/ })).toBeVisible();
     await page.getByRole('button', { name: 'Hand Independence' }).click();
     await expect(page.getByText('2-Against-3 Polyrhythm ("Nice Cup of Tea")')).toBeVisible();
+    await page.getByRole('button', { name: 'Expression & Balance Coach' }).click();
+    await expect(page.getByText('RH / LH Touch Balance')).toBeVisible();
+    await expect(page.getByText('Crescendo (pp → ff)')).toBeVisible();
     await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-hand-independence.png`, fullPage: true });
+    await page.screenshot({ path: `${QA_DIR}/desktop-expression-coach.png`, fullPage: true });
 
-    // Switch to Practice -> Read Phrases -> verify PhraseStaff SVG, Grand Staff & Progressive Tiers
+    // Switch to Practice -> Ear: Detective & Read Phrases (Grand Staff + Progressive Tiers)
     await page.getByRole('tab', { name: 'Practice' }).click();
+    await page.getByRole('button', { name: 'Ear: Detective' }).click();
+    await expect(page.getByText(/Play-It-By-Ear Detective/)).toBeVisible();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${QA_DIR}/desktop-ear-detective.png`, fullPage: true });
     await page.getByRole('button', { name: 'Read Phrases' }).click();
     await expect(page.locator('svg.phrase-staff-svg')).toBeVisible();
     await page.locator('#phrase-tier-select').selectOption('jrpg');

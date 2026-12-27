@@ -9,10 +9,12 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { Dx7Voice } from './audio/dx7Sysex';
+import { DEFAULT_FX_SETTINGS, type FxSettings } from './audio/fxPresets';
 import { grooveEngine, type GroovePresetId } from './audio/grooveEngine';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
 import { ChordExplorer } from './components/ChordExplorer';
+import { ChordPadStrip } from './components/ChordPadStrip';
 import type {
   SongPracticeMode,
   SongSessionState,
@@ -129,6 +131,7 @@ export function App() {
     deleteCustomProgression,
     addImportedSong,
     deleteImportedSong,
+    toggleFavoriteSong,
     recordSongMastery,
     replaceAllState,
     reviewCard,
@@ -159,6 +162,7 @@ export function App() {
   const [groovePreset, setGroovePreset] = useState<GroovePresetId>('vaporwave');
   const [grooveBpm, setGrooveBpm] = useState(92);
   const [groovePlaying, setGroovePlaying] = useState(false);
+  const [fxSettings, setFxSettings] = useState<FxSettings>(() => ({ ...DEFAULT_FX_SETTINGS }));
   const [activeDx7VoiceName, setActiveDx7VoiceName] = useState(() =>
     pianoEngine.getActiveDx7Voice().name,
   );
@@ -318,6 +322,10 @@ export function App() {
   useEffect(() => {
     pianoEngine.setSynthEnabled(progress.synthEnabled);
   }, [progress.synthEnabled]);
+
+  useEffect(() => {
+    pianoEngine.setFxSettings(fxSettings);
+  }, [fxSettings]);
 
   useEffect(() => {
     return () => {
@@ -1234,6 +1242,8 @@ export function App() {
             <FallingNotesControls
               session={songSession}
               importedSongs={progress.importedSongs}
+              favoriteSongIds={progress.favoriteSongIds}
+              onToggleFavoriteSong={toggleFavoriteSong}
               songMastery={progress.songMastery}
               smartFitEnabled={smartFitEnabled}
               smartFitFoldedCount={smartFitFoldedCount}
@@ -1515,6 +1525,8 @@ export function App() {
             muted={muted}
             typingEnabled={progress.typingEnabled}
             visualizerEnabled={progress.visualizerEnabled}
+            chordPadsEnabled={progress.chordPadsEnabled}
+            fxSettings={fxSettings}
             groovePreset={groovePreset}
             grooveBpm={grooveBpm}
             groovePlaying={groovePlaying}
@@ -1546,6 +1558,10 @@ export function App() {
             onToggleVisualizer={() =>
               updatePreference('visualizerEnabled', !progress.visualizerEnabled)
             }
+            onToggleChordPads={() =>
+              updatePreference('chordPadsEnabled', !progress.chordPadsEnabled)
+            }
+            onFxSettingsChange={(next) => setFxSettings(next)}
             onGroovePresetChange={handleGroovePresetChange}
             onGrooveBpmChange={handleGrooveBpmChange}
             onToggleGroovePlay={handleToggleGroovePlay}
@@ -1562,14 +1578,25 @@ export function App() {
             typingBaseMidi={typingBaseMidi}
             typingEnabled={progress.typingEnabled}
             visualizerSlot={
-              <VaporwaveVisualizer
-                activeNotes={activeNotes}
-                grooveActive={groovePlaying}
-                visible={progress.visualizerEnabled}
-                onToggleVisible={() =>
-                  updatePreference('visualizerEnabled', !progress.visualizerEnabled)
-                }
-              />
+              <>
+                <VaporwaveVisualizer
+                  activeNotes={activeNotes}
+                  grooveActive={groovePlaying}
+                  visible={progress.visualizerEnabled}
+                  onToggleVisible={() =>
+                    updatePreference('visualizerEnabled', !progress.visualizerEnabled)
+                  }
+                />
+                <ChordPadStrip
+                  visible={progress.chordPadsEnabled}
+                  onTriggerPadOn={(midis) => {
+                    for (const m of midis) handleNoteOn(m, 'pointer', 0.76);
+                  }}
+                  onTriggerPadOff={(midis) => {
+                    for (const m of midis) handleNoteOff(m, 'pointer');
+                  }}
+                />
+              </>
             }
             topSlot={
               activeTab === 'songs' ? (
