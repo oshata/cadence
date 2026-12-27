@@ -1,0 +1,363 @@
+@layer components {
+  .piano-cabinet {
+    background-color: var(--color-piano-case);
+    border-radius: var(--radius-lg);
+    padding: 0.6rem 0.65rem 0.7rem;
+    box-shadow: var(--shadow-piano);
+    border: 1px solid color-mix(in oklab, white 12%, transparent);
+    min-inline-size: 0;
+  }
+
+  .piano-fallboard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 0.5rem;
+    padding-block-end: 0.45rem;
+    color: #e6ddd0;
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    border-block-end: 5px solid var(--color-piano-felt);
+    margin-block-end: 2px;
+  }
+
+  .piano-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    color: #dfd5c6;
+  }
+
+  .legend-swatch {
+    display: inline-block;
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
+    border-radius: 999px;
+    border: 1.5px solid #fffdf8;
+  }
+
+  .legend-swatch.root {
+    background-color: var(--accent-dark);
+    border-radius: 3px;
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .legend-swatch.chord {
+    background-color: var(--secondary-dark);
+  }
+
+  .legend-swatch.pressed {
+    background-color: var(--success-dark);
+  }
+
+  .piano-scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block-end: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .piano-stage-track {
+    inline-size: 100%;
+    min-inline-size: var(--track-min-w, 720px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .falling-notes-wrap {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 210px;
+    inline-size: 100%;
+    block-size: clamp(170px, 24dvh, 224px);
+    border-block-end: 2px solid color-mix(in oklab, white 22%, transparent);
+    background-color: #171310;
+    overflow: hidden;
+  }
+
+  .falling-notes-canvas {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    --roll-bg: #171310;
+    --roll-rh: #f2a65a;
+    --roll-lh: #67c7db;
+    --roll-grid: rgba(255, 255, 255, 0.09);
+    --roll-hit: #6fd19f;
+  }
+
+  .piano-keys {
+    position: relative;
+    display: flex;
+    inline-size: 100%;
+    block-size: clamp(168px, 24dvh, 224px);
+    user-select: none;
+    touch-action: pan-x;
+  }
+
+  /* White keys */
+  .piano-key-white {
+    position: relative;
+    flex: 1 1 0;
+    block-size: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.2rem;
+    padding-block-end: 0.55rem;
+    padding-inline: 1px;
+    background: linear-gradient(180deg, #ede9e0 0%, #ffffff 10%, #fdfcf8 88%, #e4dfd4 100%);
+    color: #241e19;
+    border: 1px solid #8c8274;
+    border-block-start: 0;
+    border-radius: 0 0 7px 7px;
+    box-shadow: inset 0 -4px 0 #cfc7b8;
+    z-index: 1;
+    transition: background-color 80ms ease, box-shadow 80ms ease;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 60ms ease, background-color 80ms ease, box-shadow 80ms ease;
+    }
+
+    &:hover:not(.is-pressed) {
+      background: linear-gradient(180deg, #e7e1d5 0%, #faf6ee 10%, #f4efe4 88%, #ded6c7 100%);
+    }
+
+    &.is-role-root {
+      background: linear-gradient(180deg, #f9dfc8 0%, #fdebd9 60%, #f6caa0 100%);
+      box-shadow: inset 0 -5px 0 #a84b08;
+    }
+
+    &.is-role-chord,
+    &.is-role-scale {
+      background: linear-gradient(180deg, #d7edf3 0%, #e6f4f8 62%, #b9dfe9 100%);
+      box-shadow: inset 0 -5px 0 #145c70;
+    }
+
+    &.is-role-bass {
+      background: linear-gradient(180deg, #e9e0f4 0%, #f2ecfa 62%, #d2c1e8 100%);
+      box-shadow: inset 0 -5px 0 #5b3b8c;
+    }
+
+    &.is-role-wrong {
+      background: linear-gradient(180deg, #f8d7d7 0%, #fce8e8 70%, #efbcbc 100%);
+      box-shadow: inset 0 -5px 0 #9e2a2b;
+    }
+
+    &.is-pressed {
+      background: linear-gradient(180deg, #d8d1c4 0%, #ebe5da 92%, #d4cbbe 100%);
+      box-shadow: inset 0 2px 5px color-mix(in oklab, black 22%, transparent);
+
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(2px);
+      }
+    }
+
+    &.is-pressed.is-highlighted {
+      background: linear-gradient(180deg, #b8e6cd 0%, #cff1de 70%, #8ad1ac 100%);
+      box-shadow: inset 0 -3px 0 #176942, inset 0 2px 4px color-mix(in oklab, black 18%, transparent);
+    }
+
+    &.is-pressed:not(.is-highlighted) {
+      background: linear-gradient(180deg, #f7d9b8 0%, #fbe6ce 70%, #eab986 100%);
+      box-shadow: inset 0 -3px 0 #a84b08, inset 0 2px 4px color-mix(in oklab, black 18%, transparent);
+    }
+
+    &:focus-visible {
+      z-index: 6;
+      outline: 3px solid var(--color-focus);
+      outline-offset: -3px;
+    }
+  }
+
+  /* Black keys */
+  .piano-key-black {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(var(--key-pos) * 100%);
+    inline-size: calc(var(--black-key-w) * 100%);
+    block-size: 61%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.16rem;
+    padding-block-end: 0.45rem;
+    background: linear-gradient(180deg, #2d2723 0%, #1c1815 72%, #0e0c0a 100%);
+    color: #f4eee5;
+    border: 1px solid #090807;
+    border-block-start: 0;
+    border-radius: 0 0 6px 6px;
+    box-shadow:
+      inset 0 -5px 0 #3f3630,
+      0 3px 6px color-mix(in oklab, black 48%, transparent);
+    z-index: 3;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 60ms ease, background-color 80ms ease, box-shadow 80ms ease;
+    }
+
+    &:hover:not(.is-pressed) {
+      background: linear-gradient(180deg, #3c342e 0%, #26201c 72%, #151210 100%);
+    }
+
+    &.is-role-root {
+      background: linear-gradient(180deg, #c96018 0%, #9b4408 75%, #6e2e04 100%);
+      box-shadow: inset 0 -4px 0 #f7be82, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+    }
+
+    &.is-role-chord,
+    &.is-role-scale {
+      background: linear-gradient(180deg, #1d7e99 0%, #145c70 75%, #0d3c4a 100%);
+      box-shadow: inset 0 -4px 0 #8ad9eb, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+    }
+
+    &.is-role-bass {
+      background: linear-gradient(180deg, #744fad 0%, #563686 75%, #382159 100%);
+      box-shadow: inset 0 -4px 0 #d5bef3, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+    }
+
+    &.is-role-wrong {
+      background: linear-gradient(180deg, #c43a3c 0%, #942426 75%, #661718 100%);
+    }
+
+    &.is-pressed {
+      background: linear-gradient(180deg, #3c342e 0%, #221d1a 100%);
+      box-shadow: inset 0 -2px 0 #5b4e44, 0 1px 2px color-mix(in oklab, black 45%, transparent);
+
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(2px);
+      }
+    }
+
+    &.is-pressed.is-highlighted {
+      background: linear-gradient(180deg, #248a57 0%, #176942 80%, #10462c 100%);
+      box-shadow: inset 0 -3px 0 #9be5bf;
+    }
+
+    &.is-pressed:not(.is-highlighted) {
+      background: linear-gradient(180deg, #bd5a14 0%, #8f3f07 80%, #5e2703 100%);
+      box-shadow: inset 0 -3px 0 #f7be82;
+    }
+
+    &:focus-visible {
+      z-index: 6;
+      outline: 3px solid var(--color-focus);
+      outline-offset: -2px;
+    }
+  }
+
+  /* Key badges (shape + text, never color alone) */
+  .key-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.25rem;
+    block-size: 1.25rem;
+    padding-inline: 0.22rem;
+    font-size: 0.66rem;
+    font-weight: 800;
+    line-height: 1;
+    border-radius: 999px;
+    border: 1.5px solid transparent;
+  }
+
+  .key-badge.role-root {
+    background-color: #a84b08;
+    color: #ffffff;
+    border-radius: 4px;
+    border-color: #ffffff;
+  }
+
+  .key-badge.role-chord,
+  .key-badge.role-scale {
+    background-color: #145c70;
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+
+  .key-badge.role-bass {
+    background-color: #5b3b8c;
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+
+  .key-badge.is-matched {
+    background-color: #176942;
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+
+  .key-finger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.12rem;
+    block-size: 1.12rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    border-radius: 999px;
+    background-color: color-mix(in oklab, currentColor 14%, transparent);
+    border: 1px solid currentColor;
+  }
+
+  .piano-key-black .key-finger {
+    background-color: color-mix(in oklab, black 35%, transparent);
+    border-color: #f4eee5;
+    color: #f4eee5;
+  }
+
+  .key-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    pointer-events: none;
+  }
+
+  .piano-key-black .key-label {
+    font-size: 0.61rem;
+  }
+
+  .key-hint {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 600;
+    opacity: 0.72;
+    line-height: 1;
+  }
+
+  @media (forced-colors: active) {
+    .piano-key-white {
+      background: Canvas;
+      color: CanvasText;
+      border: 1px solid CanvasText;
+    }
+
+    .piano-key-black {
+      background: CanvasText;
+      color: Canvas;
+      border: 1px solid Canvas;
+    }
+
+    .piano-key-white.is-highlighted,
+    .piano-key-black.is-highlighted {
+      outline: 3px solid Highlight;
+      outline-offset: -4px;
+    }
+
+    .piano-key-white.is-pressed,
+    .piano-key-black.is-pressed {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

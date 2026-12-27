@@ -1,0 +1,17 @@
+{
+  "name": "Cadence — Piano & Chord Studio",
+  "short_name": "Cadence",
+  "description": "Interactive piano learning studio with chords, progressions, Circle of Fifths, falling-notes songs, and USB/Bluetooth BLE-MIDI support.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f2ea",
+  "theme_color": "#a84b08",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

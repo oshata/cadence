@@ -1,0 +1,794 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
+import { useMidiController } from './audio/midiController';
+import { ChordExplorer } from './components/ChordExplorer';
+import { CircleOfFifths } from './components/CircleOfFifths';
+import {
+  FallingNotesControls,
+  FallingNotesRoll,
+  type SongPracticeMode,
+  type SongSessionState,
+} from './components/FallingNotesStudio';
+import { LessonsAndScales, type LearnSubView } from './components/LessonsAndScales';
+import { LiveHud } from './components/LiveHud';
+import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
+import { PracticeQuiz } from './components/PracticeQuiz';
+import { ProgressionStudio } from './components/ProgressionStudio';
+import { SettingsDialog } from './components/SettingsDialog';
+import { useKeyboardInput } from './hooks/useKeyboardInput';
+import { useLocalProgress, type LabelMode } from './hooks/useLocalProgress';
+import { useTheme } from './hooks/useTheme';
+import {
+  computeAutoOctaveStart,
+  getLayoutSpan,
+} from './music/keyboardLayout';
+import type { LessonStep } from './music/lessons';
+import type { ResolvedProgressionStep } from './music/progressions';
+import type { BuiltScale } from './music/scales';
+import { SONGS, type HandFilter } from './music/songs';
+import {
+  buildChordVoicing,
+  formatMidiSimple,
+  normalizePc,
+  type ChordQualityId,
+  type SpelledNote,
+} from './music/theory';
+
+type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz';
+type NoteSource = 'pointer' | 'computer' | 'midi' | 'playback';
+
+const TABS: readonly { id: TabId; label: string }[] = [
+  { id: 'chords', label: 'Chords' },
+  { id: 'progressions', label: 'Progressions' },
+  { id: 'circle', label: 'Circle of Fifths' },
+  { id: 'songs', label: 'Songs' },
+  { id: 'lessons', label: 'Lessons & Scales' },
+  { id: 'quiz', label: 'Practice Quiz' },
+];
+
+export function App() {
+  const { preference: themePreference, systemScheme, setPreference: setThemePreference } = useTheme();
+  const {
+    state: progress,
+    markLessonComplete,
+    recordQuizResult,
+    updatePreference,
+    saveCustomProgression,
+    deleteCustomProgression,
+    resetProgress,
+  } = useLocalProgress();
+
+  const [activeTab, setActiveTab] = useState<TabId>('chords');
+  const [startMidi, setStartMidi] = useState(48); // C3
+  const layoutMode = progress.keyboardLayout;
+  const typingBaseMidi = Math.max(36, Math.min(72, startMidi + 12));
+
+  const [sustainDown, setSustainDown] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  // Chord Explorer state
+  const [chordRootPc, setChordRootPc] = useState(0);
+  const [chordQualityId, setChordQualityId] = useState<ChordQualityId>('major');
+  const [chordInversion, setChordInversion] = useState(0);
+  const [progressionKeyPc, setProgressionKeyPc] = useState(0);
+
+  // Secondary tab highlights
+  const [activeProgStep, setActiveProgStep] = useState<ResolvedProgressionStep | null>(null);
+  const [learnSubView, setLearnSubView] = useState<LearnSubView>('lessons');
+  const [activeLessonGuide, setActiveLessonGuide] = useState<{
+    step: LessonStep;
+    seqIndex: number;
+  } | null>(null);
+  const [activeScaleGuide, setActiveScaleGuide] = useState<BuiltScale | null>(null);
+  const [circleScaleGuide, setCircleScaleGuide] = useState<BuiltScale | null>(null);
+  const [quizHighlight, setQuizHighlight] = useState<{
+    midis: number[];
+    rootPc?: number;
+    wrongMidi?: number;
+  }>({ midis: [] });
+
+  // Song Falling-Notes state
+  const [songSession, setSongSession] = useState<SongSessionState>({
+    songId: SONGS[0].id,
+    mode: 'wait',
+    handFilter: 'both',
+    tempoScale: 1,
+    isPlaying: false,
+    currentBeat: 0,
+    matchedCount: 0,
+    totalCheckpoints: 0,
+    finished: false,
+    currentCheckpoint: null,
+  });
+  const [songRestartToken, setSongRestartToken] = useState(0);
+  const activeSong = useMemo(
+    () => SONGS.find((s) => s.id === songSession.songId) ?? SONGS[0],
+    [songSession.songId],
+  );
+
+  // Active pressed notes tracked per source so overlapping inputs never cut off early
+  const sourcesRef = useRef<Record<NoteSource, Set<number>>>({
+    pointer: new Set(),
+    computer: new Set(),
+    midi: new Set(),
+    playback: new Set(),
+  });
+  const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
+  const [lastPressedMidi, setLastPressedMidi] = useState<{ midi: number; seq: number } | null>(null);
+  const pressSeqRef = useRef(0);
+  const autoOctaveFollowRef = useRef(progress.autoOctaveFollow);
+  const layoutModeRef = useRef(layoutMode);
+  autoOctaveFollowRef.current = progress.autoOctaveFollow;
+  layoutModeRef.current = layoutMode;
+
+  const settingsDialogRef = useRef<HTMLDialogElement | null>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [announcement, setAnnouncement] = useState('');
+  const announceTimerRef = useRef<number | null>(null);
+
+  const announce = useCallback((msg: string) => {
+    if (announceTimerRef.current !== null) {
+      window.clearTimeout(announceTimerRef.current);
+    }
+    announceTimerRef.current = window.setTimeout(() => {
+      setAnnouncement(msg);
+    }, 120);
+  }, []);
+
+  // Sync audio preferences on mount / update
+  useEffect(() => {
+    pianoEngine.setPreset(progress.preset);
+  }, [progress.preset]);
+
+  useEffect(() => {
+    pianoEngine.setVolume(progress.volume);
+  }, [progress.volume]);
+
+  useEffect(() => {
+    pianoEngine.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    pianoEngine.setSynthEnabled(progress.synthEnabled);
+  }, [progress.synthEnabled]);
+
+  const rebuildActiveNotes = useCallback(() => {
+    const merged = new Set<number>();
+    for (const s of Object.values(sourcesRef.current)) {
+      for (const m of s) merged.add(m);
+    }
+    setActiveNotes(merged);
+  }, []);
+
+  const handleNoteOn = useCallback(
+    (midi: number, source: NoteSource, velocity = 0.78) => {
+      if (source === 'midi' && autoOctaveFollowRef.current) {
+        setStartMidi((curr) => computeAutoOctaveStart(curr, midi, layoutModeRef.current));
+      }
+      if (source !== 'playback') {
+        pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
+        pressSeqRef.current += 1;
+        setLastPressedMidi({ midi, seq: pressSeqRef.current });
+      }
+      sourcesRef.current[source].add(midi);
+      rebuildActiveNotes();
+    },
+    [rebuildActiveNotes],
+  );
+
+  const handleNoteOff = useCallback(
+    (midi: number, source: NoteSource) => {
+      if (source !== 'playback') {
+        pianoEngine.noteOff(midi, { fromExternalMidi: source === 'midi' });
+      }
+      sourcesRef.current[source].delete(midi);
+      rebuildActiveNotes();
+    },
+    [rebuildActiveNotes],
+  );
+
+  const setPlaybackNotes = useCallback(
+    (midis: number[]) => {
+      sourcesRef.current.playback = new Set(midis);
+      rebuildActiveNotes();
+    },
+    [rebuildActiveNotes],
+  );
+
+  const handleSustainChange = useCallback((down: boolean) => {
+    setSustainDown(down);
+    pianoEngine.setSustain(down);
+  }, []);
+
+  const shiftOctave = useCallback((delta: number) => {
+    setStartMidi((curr) => Math.max(24, Math.min(72, curr + delta)));
+  }, []);
+
+  useKeyboardInput({
+    enabled: progress.typingEnabled,
+    typingBaseMidi,
+    onNoteOn: (midi) => handleNoteOn(midi, 'computer', 0.8),
+    onNoteOff: (midi) => handleNoteOff(midi, 'computer'),
+    onSustainChange: handleSustainChange,
+    onShiftOctave: shiftOctave,
+  });
+
+  const midi = useMidiController({
+    onNoteOn: (note, vel) => handleNoteOn(note, 'midi', vel),
+    onNoteOff: (note) => handleNoteOff(note, 'midi'),
+    onSustainChange: handleSustainChange,
+  });
+
+  useEffect(() => {
+    pianoEngine.setMidiOutputSink(midi.outputSink);
+    return () => {
+      pianoEngine.setMidiOutputSink(null);
+    };
+  }, [midi.outputSink]);
+
+  const chordVoicing = useMemo(
+    () =>
+      buildChordVoicing(chordRootPc, chordQualityId, {
+        inversion: chordInversion,
+        baseOctave: 4,
+        maxMidi: startMidi + getLayoutSpan(layoutMode),
+      }),
+    [chordInversion, chordQualityId, chordRootPc, layoutMode, startMidi],
+  );
+
+  const handleSelectChordQuality = useCallback((q: ChordQualityId) => {
+    setChordQualityId(q);
+    setChordInversion(0);
+  }, []);
+
+  const handleStopSound = useCallback(() => {
+    pianoEngine.releaseAll();
+    sourcesRef.current.playback.clear();
+    rebuildActiveNotes();
+    setSustainDown(false);
+    pianoEngine.setSustain(false);
+    setSongSession((prev) => ({ ...prev, isPlaying: false }));
+  }, [rebuildActiveNotes]);
+
+  const handleHighlightProgStep = useCallback((step: ResolvedProgressionStep | null) => {
+    setActiveProgStep(step);
+  }, []);
+
+  const handleHighlightLessonStep = useCallback((step: LessonStep | null, seqIndex: number) => {
+    setActiveLessonGuide(step ? { step, seqIndex } : null);
+  }, []);
+
+  const handleHighlightScale = useCallback((scale: BuiltScale | null) => {
+    setActiveScaleGuide(scale);
+  }, []);
+
+  const handleHighlightCircleScale = useCallback((scale: BuiltScale | null) => {
+    setCircleScaleGuide(scale);
+  }, []);
+
+  const handleHighlightQuizNotes = useCallback(
+    (midis: number[], rootPc?: number, wrongMidi?: number) => {
+      setQuizHighlight({ midis, rootPc, wrongMidi });
+    },
+    [],
+  );
+
+  // Derive keyboard highlight map + staff guide notes from active tab
+  const { highlightedNotes, targetStaffNotes, targetRootPc } = useMemo(() => {
+    const map = new Map<number, KeyHighlight>();
+    let staffNotes: SpelledNote[] = [];
+    let rootPc: number | undefined;
+    const endMidi = startMidi + getLayoutSpan(layoutMode);
+
+    const applyScaleToMap = (scale: BuiltScale) => {
+      rootPc = scale.root.pitchClass;
+      staffNotes = scale.notes;
+      for (let m = startMidi; m <= endMidi; m++) {
+        const pc = normalizePc(m);
+        if (!scale.pitchClasses.has(pc)) continue;
+        const idx = scale.notes.slice(0, -1).findIndex((n) => n.pitchClass === pc);
+        const isRoot = pc === scale.root.pitchClass;
+        map.set(m, {
+          role: isRoot ? 'root' : 'scale',
+          intervalLabel: scale.scale.degreeLabels[idx],
+          noteLabel: scale.notes[idx]?.name,
+        });
+      }
+      if (scale.scale.rhFingering) {
+        scale.notes.forEach((n, idx) => {
+          const existing = map.get(n.midi);
+          if (existing) {
+            map.set(n.midi, { ...existing, finger: scale.scale.rhFingering?.[idx] });
+          }
+        });
+      }
+    };
+
+    if (activeTab === 'chords') {
+      rootPc = chordVoicing.root.pitchClass;
+      staffNotes = chordVoicing.notes;
+      chordVoicing.notes.forEach((n, idx) => {
+        const isRoot = n.pitchClass === chordVoicing.root.pitchClass;
+        map.set(n.midi, {
+          role: isRoot ? 'root' : 'chord',
+          intervalLabel: chordVoicing.intervalLabels[idx],
+          finger: chordVoicing.rhFingering[idx],
+          noteLabel: n.name,
+        });
+      });
+    } else if (activeTab === 'progressions' && activeProgStep) {
+      rootPc = activeProgStep.rootPc;
+      const bassNote = formatMidiSimple(activeProgStep.bassMidi, 'sharp');
+      const rhNotes = activeProgStep.rhMidis.map((m) => formatMidiSimple(m, 'sharp'));
+      staffNotes = [bassNote, ...rhNotes];
+      map.set(activeProgStep.bassMidi, {
+        role: 'bass',
+        intervalLabel: 'B',
+        noteLabel: bassNote.name,
+      });
+      activeProgStep.rhMidis.forEach((m, idx) => {
+        const isRoot = normalizePc(m) === activeProgStep.rootPc;
+        map.set(m, {
+          role: isRoot ? 'root' : 'chord',
+          intervalLabel: isRoot ? 'R' : String(idx + 1),
+          noteLabel: formatMidiSimple(m).name,
+        });
+      });
+    } else if (activeTab === 'circle' && circleScaleGuide) {
+      applyScaleToMap(circleScaleGuide);
+    } else if (activeTab === 'songs' && songSession.currentCheckpoint) {
+      const cp = songSession.currentCheckpoint;
+      rootPc = normalizePc(cp.midis[0]);
+      staffNotes = cp.midis.map((m) => formatMidiSimple(m));
+      cp.midis.forEach((m, idx) => {
+        map.set(m, {
+          role: idx === 0 ? 'root' : 'chord',
+          intervalLabel: idx === 0 ? 'R' : '•',
+        });
+      });
+    } else if (activeTab === 'lessons') {
+      if (learnSubView === 'lessons' && activeLessonGuide) {
+        const { step, seqIndex } = activeLessonGuide;
+        if (step.matchMode === 'sequence') {
+          const nextMidi = step.targetMidis[seqIndex];
+          step.targetMidis.forEach((m, i) => {
+            if (i < seqIndex) return;
+            map.set(m, {
+              role: m === nextMidi ? 'root' : 'chord',
+              intervalLabel: String(i + 1),
+            });
+          });
+          if (nextMidi !== undefined) {
+            staffNotes = [formatMidiSimple(nextMidi)];
+            rootPc = normalizePc(nextMidi);
+          }
+        } else {
+          rootPc = normalizePc(step.targetMidis[0]);
+          staffNotes = step.targetMidis.map((m) => formatMidiSimple(m));
+          step.targetMidis.forEach((m, i) => {
+            map.set(m, {
+              role: i === 0 ? 'root' : 'chord',
+              intervalLabel: i === 0 ? 'R' : '•',
+            });
+          });
+        }
+      } else if (learnSubView === 'scales' && activeScaleGuide) {
+        applyScaleToMap(activeScaleGuide);
+      }
+    } else if (activeTab === 'quiz') {
+      rootPc = quizHighlight.rootPc;
+      staffNotes = quizHighlight.midis.map((m) => formatMidiSimple(m));
+      quizHighlight.midis.forEach((m) => {
+        const isRoot = quizHighlight.rootPc !== undefined && normalizePc(m) === quizHighlight.rootPc;
+        map.set(m, { role: isRoot ? 'root' : 'chord', intervalLabel: isRoot ? 'R' : '•' });
+      });
+      if (quizHighlight.wrongMidi !== undefined) {
+        map.set(quizHighlight.wrongMidi, { role: 'wrong', intervalLabel: '✕' });
+      }
+    }
+
+    return { highlightedNotes: map, targetStaffNotes: staffNotes, targetRootPc: rootPc };
+  }, [
+    activeLessonGuide,
+    activeProgStep,
+    activeScaleGuide,
+    activeTab,
+    chordVoicing,
+    circleScaleGuide,
+    layoutMode,
+    learnSubView,
+    quizHighlight,
+    songSession.currentCheckpoint,
+    startMidi,
+  ]);
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx = idx;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TABS.length - 1;
+    else return;
+    e.preventDefault();
+    const targetTab = TABS[nextIdx];
+    handleStopSound();
+    setActiveTab(targetTab.id);
+    tabRefs.current[nextIdx]?.focus();
+  };
+
+  const openSettings = () => {
+    settingsDialogRef.current?.showModal();
+  };
+
+  const switchTab = (id: TabId) => {
+    if (id !== activeTab) {
+      handleStopSound();
+      setActiveTab(id);
+    }
+  };
+
+  const handleSongProgress = useCallback(
+    (update: {
+      currentBeat: number;
+      matchedCount: number;
+      totalCheckpoints: number;
+      finished: boolean;
+      currentCheckpoint: SongSessionState['currentCheckpoint'];
+    }) => {
+      setSongSession((prev) => ({ ...prev, ...update }));
+    },
+    [],
+  );
+
+  const handleSongFinished = useCallback(() => {
+    setSongSession((prev) => ({ ...prev, isPlaying: false, finished: true }));
+  }, []);
+
+  const headerMidiLabel =
+    midi.bleStatus === 'connected'
+      ? `BLE: ${midi.bleDeviceName}`
+      : midi.status === 'connected'
+        ? `MIDI: ${midi.inputs[0]?.name ?? midi.outputs[0]?.name ?? 'Connected'}`
+        : midi.status === 'unsupported' && midi.bleStatus === 'unsupported'
+          ? 'MIDI Unavailable'
+          : 'Connect MIDI / BLE';
+
+  return (
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link visually-hidden">
+        Skip to main content
+      </a>
+
+      <header className="app-header">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
+              <path d="M8.5 4v16M15.5 4v16" stroke="currentColor" strokeWidth="1.6" />
+              <rect x="6.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
+              <rect x="13.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <h1 className="brand-title">Cadence</h1>
+            <p className="brand-subtitle">Interactive Piano &amp; Chord Studio</p>
+          </div>
+        </div>
+
+        <div className="header-actions">
+          <button
+            type="button"
+            className={`status-pill ${midi.anyInputConnected ? 'is-connected' : ''}`}
+            onClick={openSettings}
+          >
+            <span className="badge-dot" aria-hidden="true" />
+            {headerMidiLabel}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={openSettings}>
+            Settings &amp; Hardware
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" className="app-main">
+        {/* Accessible Mode Tablist */}
+        <div className="mode-tablist" role="tablist" aria-label="Learning studios">
+          {TABS.map((tab, idx) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
+                id={`tab-${tab.id}`}
+                type="button"
+                role="tab"
+                className="mode-tab"
+                aria-selected={selected}
+                aria-controls={`panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => switchTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Workspace Panel */}
+        <div
+          id={`panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="workspace-panel"
+        >
+          {activeTab === 'chords' && (
+            <ChordExplorer
+              rootPc={chordRootPc}
+              qualityId={chordQualityId}
+              inversion={chordInversion}
+              voicing={chordVoicing}
+              activeNotes={activeNotes}
+              onSelectRoot={setChordRootPc}
+              onSelectQuality={handleSelectChordQuality}
+              onSelectInversion={setChordInversion}
+              onPlayChord={(midis) => pianoEngine.playChord(midis, 1150, 24, setPlaybackNotes)}
+              onArpeggiate={(midis) => pianoEngine.playArpeggio(midis, 190, 520, setPlaybackNotes)}
+              onAnnounce={announce}
+            />
+          )}
+
+          {activeTab === 'progressions' && (
+            <ProgressionStudio
+              activeNotes={activeNotes}
+              initialKeyRootPc={progressionKeyPc}
+              customProgressions={progress.customProgressions}
+              metronomeEnabled={progress.metronomeEnabled}
+              onToggleMetronome={() =>
+                updatePreference('metronomeEnabled', !progress.metronomeEnabled)
+              }
+              onSaveCustomProgression={saveCustomProgression}
+              onDeleteCustomProgression={deleteCustomProgression}
+              onHighlightStep={handleHighlightProgStep}
+              onPlaybackNotesChange={setPlaybackNotes}
+              onAnnounce={announce}
+            />
+          )}
+
+          {activeTab === 'circle' && (
+            <CircleOfFifths
+              onHighlightScale={handleHighlightCircleScale}
+              onPlaybackNotesChange={setPlaybackNotes}
+              onOpenInChords={(r, q) => {
+                setChordRootPc(r);
+                setChordQualityId(q);
+                setChordInversion(0);
+                setActiveTab('chords');
+              }}
+              onOpenInProgressions={(keyPc) => {
+                setProgressionKeyPc(keyPc);
+                setActiveTab('progressions');
+              }}
+              onAnnounce={announce}
+            />
+          )}
+
+          {activeTab === 'songs' && (
+            <FallingNotesControls
+              session={songSession}
+              onSelectSong={(id) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  songId: id,
+                  isPlaying: false,
+                  finished: false,
+                  currentBeat: 0,
+                  matchedCount: 0,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onModeChange={(mode: SongPracticeMode) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  mode,
+                  isPlaying: false,
+                  finished: false,
+                  currentBeat: 0,
+                  matchedCount: 0,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onHandFilterChange={(handFilter: HandFilter) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  handFilter,
+                  isPlaying: false,
+                  finished: false,
+                  currentBeat: 0,
+                  matchedCount: 0,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onTempoScaleChange={(tempoScale) =>
+                setSongSession((prev) => ({ ...prev, tempoScale }))
+              }
+              onTogglePlay={() => {
+                if (songSession.finished) {
+                  setSongRestartToken((t) => t + 1);
+                  setSongSession((prev) => ({ ...prev, finished: false, isPlaying: true }));
+                } else {
+                  setSongSession((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+                }
+              }}
+              onRestart={() => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({ ...prev, isPlaying: false, finished: false }));
+                setSongRestartToken((t) => t + 1);
+              }}
+            />
+          )}
+
+          {activeTab === 'lessons' && (
+            <LessonsAndScales
+              activeNotes={activeNotes}
+              completedLessonIds={progress.completedLessonIds}
+              onMarkLessonComplete={markLessonComplete}
+              onSubViewChange={setLearnSubView}
+              onHighlightLessonStep={handleHighlightLessonStep}
+              onHighlightScale={handleHighlightScale}
+              onPlaybackNotesChange={setPlaybackNotes}
+              onJumpToChord={(r, q) => {
+                setChordRootPc(r);
+                setChordQualityId(q);
+                setChordInversion(0);
+              }}
+              onAnnounce={announce}
+            />
+          )}
+
+          {activeTab === 'quiz' && (
+            <PracticeQuiz
+              activeNotes={activeNotes}
+              lastPressedMidi={lastPressedMidi}
+              stats={progress.quizStats}
+              onRecordResult={recordQuizResult}
+              onHighlightQuizNotes={handleHighlightQuizNotes}
+              onPlaybackNotesChange={setPlaybackNotes}
+              onAnnounce={announce}
+            />
+          )}
+        </div>
+
+        {/* Instrument Console + Piano Keyboard */}
+        <div className="instrument-stage">
+          <LiveHud
+            activeNotes={activeNotes}
+            targetNotes={targetStaffNotes}
+            rootPc={targetRootPc}
+            startMidi={startMidi}
+            layoutMode={layoutMode}
+            sustainDown={sustainDown}
+            labelMode={progress.labelMode}
+            showFingering={progress.showFingering}
+            preset={progress.preset}
+            synthEnabled={progress.synthEnabled}
+            volume={progress.volume}
+            muted={muted}
+            typingEnabled={progress.typingEnabled}
+            midiStatus={midi.status}
+            bleStatus={midi.bleStatus}
+            bleDeviceName={midi.bleDeviceName}
+            anyInputConnected={midi.anyInputConnected}
+            onShiftOctave={shiftOctave}
+            onToggleLayout={() =>
+              updatePreference('keyboardLayout', layoutMode === '37-keys' ? '27-fm1' : '37-keys')
+            }
+            onToggleSynth={() => updatePreference('synthEnabled', !progress.synthEnabled)}
+            onToggleSustain={() => handleSustainChange(!sustainDown)}
+            onLabelModeChange={(m: LabelMode) => updatePreference('labelMode', m)}
+            onToggleFingering={() => updatePreference('showFingering', !progress.showFingering)}
+            onPresetChange={(p: PianoPreset) => updatePreference('preset', p)}
+            onVolumeChange={(v) => {
+              setMuted(v === 0);
+              updatePreference('volume', v);
+            }}
+            onToggleMute={() => setMuted((m) => !m)}
+            onStopSound={handleStopSound}
+            onToggleTyping={() => updatePreference('typingEnabled', !progress.typingEnabled)}
+            onOpenMidi={openSettings}
+          />
+
+          <PianoKeyboard
+            startMidi={startMidi}
+            layoutMode={layoutMode}
+            activeNotes={activeNotes}
+            highlightedNotes={highlightedNotes}
+            labelMode={progress.labelMode}
+            showFingering={progress.showFingering}
+            typingBaseMidi={typingBaseMidi}
+            typingEnabled={progress.typingEnabled}
+            topSlot={
+              activeTab === 'songs' ? (
+                <FallingNotesRoll
+                  song={activeSong}
+                  mode={songSession.mode}
+                  handFilter={songSession.handFilter}
+                  tempoScale={songSession.tempoScale}
+                  isPlaying={songSession.isPlaying}
+                  restartToken={songRestartToken}
+                  startMidi={startMidi}
+                  layoutMode={layoutMode}
+                  activeNotes={activeNotes}
+                  onProgressUpdate={handleSongProgress}
+                  onPlaybackNotesChange={setPlaybackNotes}
+                  onFinished={handleSongFinished}
+                  onAnnounce={announce}
+                />
+              ) : undefined
+            }
+            onNoteOn={(m, s) => handleNoteOn(m, s, 0.8)}
+            onNoteOff={(m, s) => handleNoteOff(m, s)}
+          />
+        </div>
+      </main>
+
+      <footer className="app-footer">
+        <div className="footer-shortcuts">
+          <span>
+            Play keys: <kbd>A</kbd>–<kbd>&apos;</kbd> white · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd>{' '}
+            <kbd>Y</kbd> <kbd>U</kbd> black
+          </span>
+          <span>
+            Octave: <kbd>Z</kbd>/<kbd>X</kbd>
+          </span>
+          <span>
+            Sustain: <kbd>Space</kbd>
+          </span>
+        </div>
+        <span>Works offline · USB &amp; Bluetooth BLE-MIDI ready</span>
+      </footer>
+
+      <SettingsDialog
+        dialogRef={settingsDialogRef}
+        themePreference={themePreference}
+        systemScheme={systemScheme}
+        onThemeChange={setThemePreference}
+        keyboardLayout={layoutMode}
+        onKeyboardLayoutChange={(mode) => updatePreference('keyboardLayout', mode)}
+        autoOctaveFollow={progress.autoOctaveFollow}
+        onAutoOctaveFollowChange={(val) => updatePreference('autoOctaveFollow', val)}
+        synthEnabled={progress.synthEnabled}
+        onSynthEnabledChange={(val) => updatePreference('synthEnabled', val)}
+        midiSupported={midi.supported}
+        midiStatus={midi.status}
+        midiInputs={midi.inputs}
+        midiOutputs={midi.outputs}
+        selectedMidiInputId={midi.selectedInputId}
+        selectedMidiOutputId={midi.selectedOutputId}
+        onConnectMidi={() => void midi.connect()}
+        onSelectMidiInput={midi.selectInput}
+        onSelectMidiOutput={midi.selectOutput}
+        bleSupported={midi.bleSupported}
+        bleStatus={midi.bleStatus}
+        bleDeviceName={midi.bleDeviceName}
+        bleError={midi.bleError}
+        onConnectBle={() => void midi.connectBle()}
+        onDisconnectBle={midi.disconnectBle}
+        midiOutTarget={midi.midiOutTarget}
+        onMidiOutTargetChange={midi.setMidiOutTarget}
+        completedCount={progress.completedLessonIds.length}
+        quizAnswered={progress.quizStats.answered}
+        onResetProgress={resetProgress}
+      />
+
+      <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,267 @@
+import type { PianoPreset } from '../audio/pianoEngine';
+import type { BleMidiStatus, MidiStatus } from '../audio/midiController';
+import type { LabelMode } from '../hooks/useLocalProgress';
+import { detectChord } from '../music/chordDetector';
+import { getLayoutSpan, type KeyboardLayoutMode } from '../music/keyboardLayout';
+import { formatMidiSimple, type SpelledNote } from '../music/theory';
+import { GrandStaff } from './GrandStaff';
+
+interface LiveHudProps {
+  activeNotes: ReadonlySet<number>;
+  targetNotes: readonly SpelledNote[];
+  rootPc?: number;
+  startMidi: number;
+  layoutMode: KeyboardLayoutMode;
+  sustainDown: boolean;
+  labelMode: LabelMode;
+  showFingering: boolean;
+  preset: PianoPreset;
+  synthEnabled: boolean;
+  volume: number;
+  muted: boolean;
+  typingEnabled: boolean;
+  midiStatus: MidiStatus;
+  bleStatus: BleMidiStatus;
+  bleDeviceName: string;
+  anyInputConnected: boolean;
+  onShiftOctave: (delta: number) => void;
+  onToggleLayout: () => void;
+  onToggleSynth: () => void;
+  onToggleSustain: () => void;
+  onLabelModeChange: (mode: LabelMode) => void;
+  onToggleFingering: () => void;
+  onPresetChange: (preset: PianoPreset) => void;
+  onVolumeChange: (val: number) => void;
+  onToggleMute: () => void;
+  onStopSound: () => void;
+  onToggleTyping: () => void;
+  onOpenMidi: () => void;
+}
+
+export function LiveHud({
+  activeNotes,
+  targetNotes,
+  rootPc,
+  startMidi,
+  layoutMode,
+  sustainDown,
+  labelMode,
+  showFingering,
+  preset,
+  synthEnabled,
+  volume,
+  muted,
+  typingEnabled,
+  midiStatus,
+  bleStatus,
+  bleDeviceName,
+  anyInputConnected,
+  onShiftOctave,
+  onToggleLayout,
+  onToggleSynth,
+  onToggleSustain,
+  onLabelModeChange,
+  onToggleFingering,
+  onPresetChange,
+  onVolumeChange,
+  onToggleMute,
+  onStopSound,
+  onToggleTyping,
+  onOpenMidi,
+}: LiveHudProps) {
+  const sortedActive = Array.from(activeNotes).sort((a, b) => a - b);
+  const detected = detectChord(sortedActive);
+  const endMidi = startMidi + getLayoutSpan(layoutMode);
+
+  const midiBadgeLabel =
+    bleStatus === 'connected'
+      ? `BLE: ${bleDeviceName}`
+      : midiStatus === 'connected'
+        ? 'MIDI Ready'
+        : midiStatus === 'unsupported' && bleStatus === 'unsupported'
+          ? 'No MIDI'
+          : 'MIDI / BLE';
+
+  return (
+    <section className="live-hud" aria-label="Live chord detector, staff, and audio controls">
+      {/* Live Chord Detector */}
+      <div className="hud-detector">
+        <span className="hud-label">Live Chord Detector</span>
+        <div className="detected-symbol">{detected ? detected.symbol : '—'}</div>
+        <div className="detected-name">
+          {detected ? detected.fullName : 'Play keys below or choose a chord above'}
+        </div>
+        <div className="note-pills">
+          {sortedActive.length > 0
+            ? sortedActive.map((midi) => {
+                const n = formatMidiSimple(midi);
+                return (
+                  <span key={midi} className="note-pill is-root">
+                    {n.label}
+                  </span>
+                );
+              })
+            : targetNotes.map((n) => (
+                <span
+                  key={`t-${n.midi}`}
+                  className={`note-pill ${rootPc === n.pitchClass ? 'is-root' : 'is-chord'}`}
+                >
+                  {n.name}
+                </span>
+              ))}
+        </div>
+      </div>
+
+      {/* Live Grand Staff */}
+      <div className="hud-staff">
+        <GrandStaff
+          activeMidis={activeNotes}
+          targetNotes={targetNotes}
+          rootPc={rootPc}
+          title="Live grand staff"
+        />
+      </div>
+
+      {/* Instrument Controls */}
+      <div className="hud-controls">
+        <div className="controls-row">
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            disabled={startMidi <= 24}
+            aria-label="Shift keyboard down one octave"
+            onClick={() => onShiftOctave(-12)}
+          >
+            − Oct
+          </button>
+          <span className="control-field">
+            {formatMidiSimple(startMidi).label}–{formatMidiSimple(endMidi).label}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            disabled={startMidi >= 72}
+            aria-label="Shift keyboard up one octave"
+            onClick={() => onShiftOctave(12)}
+          >
+            + Oct
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={layoutMode === '27-fm1'}
+            onClick={onToggleLayout}
+            title="Switch between 37-key studio and 27-key M-VAVE FM-1 layout"
+          >
+            {layoutMode === '27-fm1' ? 'FM-1 (27)' : '37 Keys'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={sustainDown}
+            onClick={onToggleSustain}
+          >
+            Sustain {sustainDown ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            onClick={onStopSound}
+            aria-label="Stop all playing sound"
+          >
+            Stop
+          </button>
+        </div>
+
+        <div className="controls-row">
+          <label className="control-field" htmlFor="preset-select">
+            <span>Tone</span>
+            <select
+              id="preset-select"
+              value={preset}
+              disabled={!synthEnabled}
+              onChange={(e) => onPresetChange(e.target.value as PianoPreset)}
+            >
+              <option value="grand">Grand</option>
+              <option value="electric">Electric</option>
+              <option value="felt">Felt</option>
+            </select>
+          </label>
+
+          <label className="control-field" htmlFor="label-select">
+            <span>Labels</span>
+            <select
+              id="label-select"
+              value={labelMode}
+              onChange={(e) => onLabelModeChange(e.target.value as LabelMode)}
+            >
+              <option value="notes">Notes</option>
+              <option value="intervals">Intervals</option>
+              <option value="keys">Shortcuts</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={showFingering}
+            onClick={onToggleFingering}
+          >
+            Fingers
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={synthEnabled}
+            onClick={onToggleSynth}
+          >
+            Synth {synthEnabled ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        <div className="controls-row">
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={muted}
+            onClick={onToggleMute}
+          >
+            {muted ? 'Unmute' : 'Mute'}
+          </button>
+          <label className="control-field" htmlFor="volume-slider">
+            <span className="visually-hidden">Volume</span>
+            <input
+              id="volume-slider"
+              className="volume-slider"
+              type="range"
+              min="0"
+              max="1"
+              step="0.02"
+              value={muted ? 0 : volume}
+              aria-label="Master volume"
+              onChange={(e) => onVolumeChange(Number(e.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={typingEnabled}
+            onClick={onToggleTyping}
+          >
+            Keys {typingEnabled ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            className={`status-pill ${anyInputConnected ? 'is-connected' : ''}`}
+            onClick={onOpenMidi}
+          >
+            <span className="badge-dot" aria-hidden="true" />
+            {midiBadgeLabel}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
