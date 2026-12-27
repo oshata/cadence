@@ -23,6 +23,8 @@ interface ChordExplorerProps {
   voicing: StyledChordVoicing;
   activeNotes: ReadonlySet<number>;
   isInDeck: boolean;
+  simpleMode?: boolean;
+  onSwitchToFullStudio?: () => void;
   onAddToDeck: (rootPc: number, qualityId: ChordQualityId) => void;
   onSelectRoot: (pc: number) => void;
   onSelectQuality: (q: ChordQualityId) => void;
@@ -32,6 +34,41 @@ interface ChordExplorerProps {
   onArpeggiate: (midis: number[]) => void;
   onAnnounce: (msg: string) => void;
 }
+
+const EASY_MOODS: readonly {
+  id: ChordQualityId;
+  title: string;
+  tag: string;
+  desc: string;
+}[] = [
+  {
+    id: 'major',
+    title: 'Happy & Bright',
+    tag: 'Major',
+    desc: 'Warm, sunny, uplifting — great for pop & ballads.',
+  },
+  {
+    id: 'minor',
+    title: 'Sad & Emotional',
+    tag: 'Minor',
+    desc: 'Thoughtful, cinematic, nostalgic — classic RPG themes.',
+  },
+  {
+    id: 'maj7',
+    title: 'Dreamy & Chill',
+    tag: 'Maj7',
+    desc: 'Floating, soft, sunset vaporwave mood.',
+  },
+  {
+    id: 'sus4',
+    title: 'Heroic & Hopeful',
+    tag: 'Sus4',
+    desc: 'Open, soaring sound full of anticipation.',
+  },
+];
+
+const WHITE_KEY_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
+const WHITE_ROOTS = CHROMATIC_ROOTS.filter((r) => WHITE_KEY_PCS.has(r.pc));
 
 const CATEGORY_ORDER: { id: ChordCategory; title: string }[] = [
   { id: 'triads', title: 'Triads' },
@@ -47,6 +84,8 @@ export function ChordExplorer({
   voicing,
   activeNotes,
   isInDeck,
+  simpleMode = false,
+  onSwitchToFullStudio,
   onAddToDeck,
   onSelectRoot,
   onSelectQuality,
@@ -58,6 +97,7 @@ export function ChordExplorer({
 }: ChordExplorerProps) {
   const [practiceMatch, setPracticeMatch] = useState(false);
   const [compareSubIdx, setCompareSubIdx] = useState<number | null>(null);
+  const [showBlackRoots, setShowBlackRoots] = useState(false);
 
   const maxInversions = voicing.notes.length;
   const targetPcs = new Set(voicing.notes.map((n) => n.pitchClass));
@@ -79,6 +119,251 @@ export function ChordExplorer({
   }, [isMatched, onAnnounce, voicing.fullName]);
 
   const midiList = voicing.notes.map((n) => n.midi);
+
+  const easyNextChords = useMemo(() => {
+    if (qualityId === 'minor') {
+      return [
+        {
+          label: 'Bright Cousin',
+          hint: 'Turns the mood sunny and hopeful',
+          rootPc: (rootPc + 3) % 12,
+          qualityId: 'major' as ChordQualityId,
+        },
+        {
+          label: 'Cinematic Lift',
+          hint: 'Classic movie & RPG emotional swell',
+          rootPc: (rootPc + 8) % 12,
+          qualityId: 'major' as ChordQualityId,
+        },
+        {
+          label: 'Heroic Climb',
+          hint: 'Adds forward energy toward a chorus',
+          rootPc: (rootPc + 10) % 12,
+          qualityId: 'major' as ChordQualityId,
+        },
+      ];
+    }
+    return [
+      {
+        label: 'Emotional Cousin',
+        hint: 'Shares 2 notes — instant nostalgic mood',
+        rootPc: (rootPc + 9) % 12,
+        qualityId: 'minor' as ChordQualityId,
+      },
+      {
+        label: 'Big Uplifting Lift',
+        hint: 'Feels like stepping into a chorus',
+        rootPc: (rootPc + 5) % 12,
+        qualityId: 'major' as ChordQualityId,
+      },
+      {
+        label: 'Pull Back Home',
+        hint: 'Creates gentle momentum back to your first chord',
+        rootPc: (rootPc + 7) % 12,
+        qualityId: 'major' as ChordQualityId,
+      },
+    ];
+  }, [qualityId, rootPc]);
+
+  if (simpleMode) {
+    const isCurrentBlack = !WHITE_ROOTS.some((r) => r.pc === rootPc);
+    const displayedRoots = showBlackRoots || isCurrentBlack ? CHROMATIC_ROOTS : WHITE_ROOTS;
+    const activeMood = EASY_MOODS.find((m) => m.id === qualityId);
+    const rootNoteName = voicing.notes[0]?.name ?? 'C';
+    const otherNoteNames = voicing.notes.slice(1).map((n) => n.name).join(' and ');
+    const fingerGuide = voicing.rhFingering.slice(0, voicing.notes.length).join(' – ');
+
+    return (
+      <div className="section-stack">
+        <div className="explorer-grid">
+          <div className="section-stack">
+            <div className="field-block">
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">1. Pick a Starting Note</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  aria-pressed={showBlackRoots || isCurrentBlack}
+                  onClick={() => setShowBlackRoots((v) => !v)}
+                >
+                  {showBlackRoots || isCurrentBlack ? 'White Keys Only' : 'Show ♯/♭ Black Keys'}
+                </button>
+              </div>
+              <div className="chip-group" role="group" aria-label="Starting note">
+                {displayedRoots.map((r) => (
+                  <button
+                    key={r.pc}
+                    type="button"
+                    className="chip"
+                    aria-pressed={rootPc === r.pc}
+                    onClick={() => {
+                      onSelectRoot(r.pc);
+                      onSelectInversion(0);
+                      onSelectVoicingStyle('close');
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field-block">
+              <span className="field-label">2. Pick a Mood</span>
+              <div className="easy-mood-grid" role="group" aria-label="Chord mood">
+                {EASY_MOODS.map((mood) => (
+                  <button
+                    key={mood.id}
+                    type="button"
+                    className="easy-mood-card"
+                    aria-pressed={qualityId === mood.id}
+                    onClick={() => {
+                      onSelectQuality(mood.id);
+                      onSelectInversion(0);
+                      onSelectVoicingStyle('close');
+                    }}
+                  >
+                    <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                      <strong>{mood.title}</strong>
+                      <span className="note-pill is-chord">{mood.tag}</span>
+                    </div>
+                    <span className="muted" style={{ fontSize: '0.78rem' }}>
+                      {mood.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <aside className="info-card" aria-label="How to play this chord">
+            <div className="info-card-header">
+              <div>
+                <h2 className="chord-title-lg">{voicing.fullName}</h2>
+                <p className="muted">
+                  {activeMood ? activeMood.title : voicing.quality.mood}
+                </p>
+              </div>
+              <span className="chord-formula">{voicing.symbol}</span>
+            </div>
+
+            <div className="why-box">
+              <span className="field-label">How to Play It Below</span>
+              <p style={{ fontSize: '0.88rem' }}>
+                Start on the glowing <strong>pink {rootNoteName}</strong> key with your thumb
+                (finger 1), then press the glowing <strong>blue {otherNoteNames}</strong> keys
+                together.
+              </p>
+            </div>
+
+            <dl className="info-meta-grid">
+              <div className="meta-box">
+                <dt>Keys to Press</dt>
+                <dd>{voicing.notes.map((n) => n.name).join(' – ')}</dd>
+              </div>
+              <div className="meta-box">
+                <dt>Suggested Fingers</dt>
+                <dd>{fingerGuide || '1 – 3 – 5'}</dd>
+              </div>
+            </dl>
+
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => onPlayChord(midiList)}
+              >
+                ▶ Hear Chord
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onArpeggiate(midiList)}
+              >
+                One Note at a Time
+              </button>
+              <button
+                type="button"
+                className="btn btn-toggle"
+                aria-pressed={practiceMatch}
+                onClick={() => setPracticeMatch((v) => !v)}
+              >
+                {practiceMatch ? 'Testing: On' : 'Test Myself'}
+              </button>
+            </div>
+
+            {practiceMatch && (
+              <div className={`feedback-banner ${isMatched ? 'is-success' : 'is-info'}`}>
+                <span aria-hidden="true">{isMatched ? '✓' : '♪'}</span>
+                <span>
+                  {isMatched
+                    ? `Nice! You played ${voicing.fullName}!`
+                    : `Press ${voicing.notes.map((n) => n.name).join(', ')} on the glowing keys below.`}
+                </span>
+              </div>
+            )}
+          </aside>
+        </div>
+
+        <div className="field-block">
+          <span className="field-label">Chords That Sound Great Next</span>
+          <div className="subs-grid">
+            {easyNextChords.map((next) => {
+              const built = buildChordVoicing(next.rootPc, next.qualityId, { baseOctave: 4 });
+              return (
+                <div key={`${next.label}-${built.symbol}`} className="sub-card">
+                  <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <span className="step-roman">{next.label}</span>
+                      <div className="preset-name" style={{ fontSize: '1.08rem' }}>
+                        {built.fullName}
+                      </div>
+                    </div>
+                    <div className="controls-row">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        aria-label={`Hear ${built.fullName}`}
+                        onClick={() => onPlayChord(built.notes.map((n) => n.midi))}
+                      >
+                        ▶
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          onSelectRoot(next.rootPc);
+                          onSelectQuality(next.qualityId);
+                          onSelectInversion(0);
+                          onSelectVoicingStyle('close');
+                        }}
+                      >
+                        Try It
+                      </button>
+                    </div>
+                  </div>
+                  <p className="muted" style={{ fontSize: '0.8rem' }}>
+                    {next.hint}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {onSwitchToFullStudio && (
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <span className="muted" style={{ fontSize: '0.8rem' }}>
+              Want all 19 jazz chords, slash inversions, pro voicings, or voice-leading arcs?
+            </span>
+            <button type="button" className="btn btn-sm" onClick={onSwitchToFullStudio}>
+              Switch to Full Studio →
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="section-stack">

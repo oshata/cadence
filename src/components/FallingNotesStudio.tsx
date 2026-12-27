@@ -112,6 +112,8 @@ interface FallingNotesControlsProps {
   onStopReplayTake?: () => void;
   onDismissTakeReview?: () => void;
   onRecordNewRiff?: () => void;
+  simpleMode?: boolean;
+  onSwitchToFullStudio?: () => void;
 }
 
 export function FallingNotesControls({
@@ -148,6 +150,8 @@ export function FallingNotesControls({
   onStopReplayTake,
   onDismissTakeReview,
   onRecordNewRiff,
+  simpleMode = false,
+  onSwitchToFullStudio,
 }: FallingNotesControlsProps) {
   const [importNotice, setImportNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pendingDraft, setPendingDraft] = useState<ParsedScoreDraft | null>(null);
@@ -155,6 +159,7 @@ export function FallingNotesControls({
   const [categoryFilter, setCategoryFilter] = useState<SongCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SongSortMode>('default');
+  const [simpleShowAll, setSimpleShowAll] = useState(false);
   const allSongs = useMemo(() => [...importedSongs, ...SONGS], [importedSongs]);
   const favoriteSet = useMemo(() => new Set(favoriteSongIds), [favoriteSongIds]);
   const visibleSongs = useMemo(() => {
@@ -266,6 +271,238 @@ export function FallingNotesControls({
       });
     }
   };
+
+  if (simpleMode) {
+    const starterSongs = allSongs.filter((s) => s.level === 'Beginner');
+    const simpleList = simpleShowAll ? allSongs : starterSongs.length > 0 ? starterSongs : allSongs;
+    const speedWord =
+      session.tempoScale <= 0.75
+        ? 'Slow & Relaxed'
+        : session.tempoScale <= 0.95
+          ? 'Gentle'
+          : session.tempoScale <= 1.05
+            ? 'Normal'
+            : 'Brisk';
+
+    return (
+      <div className="section-stack">
+        <div className="explorer-grid">
+          <div className="section-stack">
+            <div className="field-block">
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">1. Pick a Song to Play</span>
+                <div className="sub-switcher" role="group" aria-label="Song difficulty filter">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={!simpleShowAll}
+                    onClick={() => setSimpleShowAll(false)}
+                  >
+                    Easy Starters ({starterSongs.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={simpleShowAll}
+                    onClick={() => setSimpleShowAll(true)}
+                  >
+                    All Songs ({allSongs.length})
+                  </button>
+                </div>
+              </div>
+              <p className="muted" style={{ fontSize: '0.82rem' }}>
+                No sheet music needed — press <strong>▶ Play Song</strong> and the glowing bars
+                will pause at the green line until you press the matching key!
+              </p>
+
+              <div className="progression-presets songs-grid-scroll songs-grid-simple">
+                {simpleList.map((s) => {
+                  const stars = songMastery[s.id]?.stars ?? 0;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="preset-card"
+                      aria-pressed={session.songId === s.id}
+                      onClick={() => onSelectSong(s.id)}
+                    >
+                      <span className="preset-genre">
+                        {s.level === 'Beginner' ? 'Easy' : 'Medium'}
+                        {stars > 0 && (
+                          <>
+                            {' · '}
+                            <span className="song-stars" aria-label={`${stars} of 3 stars`}>
+                              {'★'.repeat(stars)}
+                              {'☆'.repeat(3 - stars)}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                      <span className="preset-name">{s.title}</span>
+                      <span className="preset-roman">{s.composer}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <aside className="info-card" aria-label="Song playback controls">
+            <div>
+              <h2 className="chord-title-lg" style={{ fontSize: '1.5rem' }}>
+                {song.title}
+              </h2>
+              <p className="muted">
+                {song.composer} · {song.level === 'Beginner' ? 'Easy' : 'Medium'}
+              </p>
+            </div>
+
+            <div className="controls-row">
+              <button type="button" className="btn btn-primary" onClick={onTogglePlay}>
+                {session.isPlaying ? '❚❚ Pause' : session.finished ? '↻ Play Again' : '▶ Play Song'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={onRestart}>
+                Start Over
+              </button>
+            </div>
+
+            <div className="field-block">
+              <span className="field-label">How Should It Play?</span>
+              <div className="sub-switcher" role="group" aria-label="Practice mode">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={session.mode === 'wait'}
+                  onClick={() => onModeChange('wait')}
+                >
+                  Wait for Me
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={session.mode === 'listen'}
+                  onClick={() => onModeChange('listen')}
+                >
+                  Just Listen
+                </button>
+              </div>
+            </div>
+
+            <div className="field-block">
+              <span className="field-label">Hands</span>
+              <div className="sub-switcher" role="group" aria-label="Hands to practice">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={session.handFilter === 'rh'}
+                  onClick={() => onHandFilterChange('rh')}
+                >
+                  One Hand (Easiest)
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={session.handFilter === 'both'}
+                  onClick={() => {
+                    onArrangementChange('easy');
+                    onHandFilterChange('both');
+                  }}
+                >
+                  Both Hands (Easy Bass)
+                </button>
+              </div>
+            </div>
+
+            <div className="field-block">
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">
+                  Speed: {Math.round(session.tempoScale * 100)}% ({speedWord})
+                </span>
+                <div className="controls-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onTempoScaleChange(0.75)}
+                  >
+                    Slow
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onTempoScaleChange(1)}
+                  >
+                    Normal
+                  </button>
+                </div>
+              </div>
+              <input
+                id="simple-tempo-slider"
+                aria-label="Song speed"
+                style={{ inlineSize: '100%' }}
+                type="range"
+                min="0.5"
+                max="1.15"
+                step="0.05"
+                value={session.tempoScale}
+                onChange={(e) => onTempoScaleChange(Number(e.target.value))}
+              />
+            </div>
+
+            <div>
+              <div className="muted" style={{ fontSize: '0.78rem', marginBlockEnd: '0.2rem' }}>
+                {session.mode === 'wait'
+                  ? `Progress: ${session.matchedCount} of ${session.totalCheckpoints} steps (${pct}%)`
+                  : `Playing along…`}
+              </div>
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-valuenow={pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Song progress"
+              >
+                <div
+                  className="progress-fill"
+                  style={{
+                    inlineSize: `${
+                      session.mode === 'wait'
+                        ? pct
+                        : Math.min(100, Math.round((session.currentBeat / song.totalBeats) * 100))
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className={`feedback-banner ${session.finished ? 'is-success' : 'is-info'}`}>
+              <span aria-hidden="true">{session.finished ? '✓' : '♪'}</span>
+              <span>
+                {session.finished
+                  ? `Awesome job finishing ${song.title}!`
+                  : session.currentCheckpoint
+                    ? `Press the glowing ${session.currentCheckpoint.midis
+                        .map((m) => formatMidiSimple(m).name)
+                        .join(' + ')} key${session.currentCheckpoint.midis.length > 1 ? 's' : ''} below`
+                    : 'Press ▶ Play Song above — the song waits patiently for every note.'}
+              </span>
+            </div>
+          </aside>
+        </div>
+
+        {onSwitchToFullStudio && (
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <span className="muted" style={{ fontSize: '0.8rem' }}>
+              Want Sheet Music, Flow Mode, A–B Section Loops, Transpose, or MIDI/MusicXML import?
+            </span>
+            <button type="button" className="btn btn-sm" onClick={onSwitchToFullStudio}>
+              Switch to Full Studio →
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="explorer-grid">

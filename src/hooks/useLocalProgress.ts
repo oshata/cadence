@@ -20,6 +20,7 @@ import {
 import type { ChordQualityId } from '../music/theory';
 
 export type LabelMode = 'notes' | 'keys' | 'intervals' | 'off';
+export type UiMode = 'simple' | 'studio';
 
 export interface QuizStats {
   answered: number;
@@ -28,6 +29,7 @@ export interface QuizStats {
 }
 
 export interface PersistedState {
+  uiMode: UiMode;
   completedLessonIds: string[];
   quizStats: QuizStats;
   preset: PianoPreset;
@@ -57,6 +59,7 @@ const STORAGE_KEY = 'cadence:progress:v1';
 
 function createDefaultState(): PersistedState {
   return {
+    uiMode: 'simple',
     completedLessonIds: [],
     quizStats: { answered: 0, correct: 0, bestStreak: 0 },
     preset: 'grand',
@@ -87,6 +90,7 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
   const defaults = createDefaultState();
   try {
     return {
+      uiMode: parsed.uiMode === 'studio' || parsed.uiMode === 'simple' ? parsed.uiMode : 'simple',
       completedLessonIds: Array.isArray(parsed.completedLessonIds)
         ? parsed.completedLessonIds.filter((id): id is string => typeof id === 'string')
         : [],

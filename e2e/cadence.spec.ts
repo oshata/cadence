@@ -19,13 +19,41 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
 
-    // Header & 37 keys render cleanly with zero horizontal overflow
+    // Header & 37 keys render cleanly in Beginner-First Simple Mode with zero horizontal overflow
     await expect(page.getByRole('heading', { name: 'Cadence' })).toBeVisible();
     await expect(page.locator('[data-midi]')).toHaveCount(37);
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(desktopOverflow).toBe(true);
+
+    // Simple Mode: Start Here interactive 4-step guide
+    await expect(page.getByRole('tab')).toHaveCount(4);
+    await expect(page.getByText('Find Your Home Key (Middle C)')).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
+
+    // Simple Mode: Easy Chords (4 plain-English moods, white keys default)
+    await page.getByRole('tab', { name: 'Easy Chords' }).click();
+    await expect(page.getByRole('button', { name: /Happy & Bright/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sad & Emotional/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Dreamy & Chill/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Heroic & Hopeful/ })).toBeVisible();
+    await page.getByRole('button', { name: /Sad & Emotional/ }).click();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
+
+    // Simple Mode: Play Songs (calm starter view)
+    await page.getByRole('tab', { name: 'Play Songs' }).click();
+    await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-songs.png`, fullPage: true });
+
+    // Switch to Full Studio via header toggle -> all 7 tabs & pro tools appear with zero regression
+    await page.getByRole('button', { name: 'Full Studio', exact: true }).click();
+    await expect(page.getByRole('tab')).toHaveCount(7);
+    await page.getByRole('tab', { name: 'Chords' }).click();
 
     // Chords: pick Shell voicing & test Voice-Leading Arcs on substitution
     await page.getByRole('button', { name: 'Shell (3–7)' }).click();
@@ -266,11 +294,12 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Cadence' })).toBeVisible();
+    await expect(page.getByText('Find Your Home Key (Middle C)')).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(overflow).toBe(true);
-    await page.screenshot({ path: `${QA_DIR}/mobile-light.png`, fullPage: true });
+    await page.screenshot({ path: `${QA_DIR}/mobile-simple.png`, fullPage: true });
   });
 });

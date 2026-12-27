@@ -18,6 +18,7 @@ import { grooveEngine, type GroovePresetId } from './audio/grooveEngine';
 import { applyMidiCcToFx } from './audio/midiCcMap';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
+import { BeginnerHome, type BeginnerGuideTarget } from './components/BeginnerHome';
 import { ChordExplorer } from './components/ChordExplorer';
 import { ChordPadStrip } from './components/ChordPadStrip';
 import type {
@@ -43,6 +44,7 @@ import {
   sanitizePersistedState,
   useLocalProgress,
   type LabelMode,
+  type UiMode,
 } from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
 import { computePracticeAchievements } from './music/achievements';
@@ -108,10 +110,17 @@ const ProgressionStudio = lazy(() =>
   import('./components/ProgressionStudio').then((m) => ({ default: m.ProgressionStudio })),
 );
 
-type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz' | 'fm1';
+type TabId = 'start' | 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz' | 'fm1';
 type NoteSource = 'pointer' | 'computer' | 'midi' | 'playback';
 
-const TABS: readonly { id: TabId; label: string }[] = [
+const SIMPLE_TABS: readonly { id: TabId; label: string }[] = [
+  { id: 'start', label: 'Start Here' },
+  { id: 'songs', label: 'Play Songs' },
+  { id: 'chords', label: 'Easy Chords' },
+  { id: 'lessons', label: 'Step-by-Step' },
+];
+
+const STUDIO_TABS: readonly { id: TabId; label: string }[] = [
   { id: 'chords', label: 'Chords' },
   { id: 'progressions', label: 'Progressions' },
   { id: 'circle', label: 'Circle of Fifths' },
@@ -148,7 +157,12 @@ export function App() {
     resetProgress,
   } = useLocalProgress();
 
-  const [activeTab, setActiveTab] = useState<TabId>('chords');
+  const isSimpleMode = progress.uiMode === 'simple';
+  const visibleTabs = isSimpleMode ? SIMPLE_TABS : STUDIO_TABS;
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    progress.uiMode === 'simple' ? 'start' : 'chords',
+  );
+  const [beginnerGuide, setBeginnerGuide] = useState<BeginnerGuideTarget | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [startMidi, setStartMidi] = useState(48); // C3
   const layoutMode = progress.keyboardLayout;
@@ -216,12 +230,12 @@ export function App() {
   }>({ midis: [] });
 
   // Song Falling-Notes state
-  const [songSession, setSongSession] = useState<SongSessionState>({
+  const [songSession, setSongSession] = useState<SongSessionState>(() => ({
     songId: SONGS[0].id,
     mode: 'wait',
     visualMode: 'roll',
-    handFilter: 'both',
-    arrangement: 'full',
+    handFilter: progress.uiMode === 'simple' ? 'rh' : 'both',
+    arrangement: progress.uiMode === 'simple' ? 'easy' : 'full',
     tempoScale: 1,
     transposeSemitones: 0,
     showHarmony: false,
@@ -238,7 +252,7 @@ export function App() {
     currentCheckpoint: null,
     flowScore: null,
     countInRemaining: 0,
-  });
+  }));
   const [songRestartToken, setSongRestartToken] = useState(0);
   const [smartFitEnabled, setSmartFitEnabled] = useState(true);
   const [smartFitFoldedCount, setSmartFitFoldedCount] = useState(0);
@@ -543,8 +557,9 @@ export function App() {
       setThemePreference(cfg.themePreference);
       setThemeStyle(cfg.themeStyle);
       setAccentPalette(cfg.accentPalette);
+      updatePreference('uiMode', profileId === 'beginner' ? 'simple' : 'studio');
       setSongSession((prev) => ({ ...prev, arrangement: cfg.songArrangement }));
-      setActiveTab(cfg.targetTab);
+      setActiveTab(profileId === 'beginner' ? 'start' : cfg.targetTab);
       announce(`Applied ${prof.name} studio profile`);
     },
     [announce, setAccentPalette, setThemePreference, setThemeStyle, updatePreference],
@@ -743,7 +758,19 @@ export function App() {
       }
     };
 
-    if (activeTab === 'chords') {
+    if (activeTab === 'start' && beginnerGuide) {
+      rootPc = normalizePc(beginnerGuide.rootMidi);
+      staffNotes = beginnerGuide.midis.map((m) => formatMidiSimple(m));
+      beginnerGuide.midis.forEach((m) => {
+        const isRoot = m === beginnerGuide.rootMidi;
+        map.set(m, {
+          role: isRoot ? 'root' : 'chord',
+          intervalLabel: isRoot ? '1' : '•',
+          finger: beginnerGuide.fingers[m],
+          noteLabel: formatMidiSimple(m).name,
+        });
+      });
+    } else if (activeTab === 'chords') {
       rootPc = chordVoicing.root.pitchClass;
       staffNotes = chordVoicing.notes;
       chordVoicing.notes.forEach((n, idx) => {
@@ -879,6 +906,7 @@ export function App() {
     activeProgStep,
     activeScaleGuide,
     activeTab,
+    beginnerGuide,
     chordVoicing,
     circleScaleGuide,
     layoutMode,
@@ -890,17 +918,51 @@ export function App() {
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx = idx;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % visibleTabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
     else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = TABS.length - 1;
+    else if (e.key === 'End') nextIdx = visibleTabs.length - 1;
     else return;
     e.preventDefault();
-    const targetTab = TABS[nextIdx];
+    const targetTab = visibleTabs[nextIdx];
     handleStopSound();
     setActiveTab(targetTab.id);
     tabRefs.current[nextIdx]?.focus();
   };
+
+  const handleSetUiMode = useCallback(
+    (nextMode: UiMode) => {
+      if (nextMode === progress.uiMode) return;
+      handleStopSound();
+      updatePreference('uiMode', nextMode);
+      if (nextMode === 'simple') {
+        setFocusMode(false);
+        setSongSession((prev) => ({
+          ...prev,
+          mode: prev.mode === 'flow' ? 'wait' : prev.mode,
+          visualMode: 'roll',
+          handFilter: 'rh',
+          arrangement: 'easy',
+        }));
+        const simpleIds = new Set<TabId>(SIMPLE_TABS.map((t) => t.id));
+        if (!simpleIds.has(activeTab)) {
+          setActiveTab('start');
+        }
+        announce('Switched to Simple Mode');
+      } else {
+        setSongSession((prev) => ({
+          ...prev,
+          handFilter: 'both',
+          arrangement: 'full',
+        }));
+        if (activeTab === 'start') {
+          setActiveTab('chords');
+        }
+        announce('Switched to Full Studio Mode');
+      }
+    },
+    [activeTab, announce, handleStopSound, progress.uiMode, updatePreference],
+  );
 
   const openSettings = () => {
     settingsDialogRef.current?.showModal();
@@ -1020,11 +1082,13 @@ export function App() {
           seq: leadSheetSeqRef.current,
         });
         setActiveTab('progressions');
+        updatePreference('uiMode', 'studio');
         setSharedBanner(`Loaded shared Lead Sheet "${payload.title}"`);
         announce(`Loaded shared lead sheet ${payload.title}`);
       } else if (payload.kind === 'progression') {
         saveCustomProgression(payload.progression);
         setActiveTab('progressions');
+        updatePreference('uiMode', 'studio');
         setSharedBanner(`Saved shared progression "${payload.progression.name}"`);
         announce(`Loaded shared progression ${payload.progression.name}`);
       } else if (payload.kind === 'riff') {
@@ -1059,7 +1123,7 @@ export function App() {
     handleShareHash();
     window.addEventListener('hashchange', handleShareHash);
     return () => window.removeEventListener('hashchange', handleShareHash);
-  }, [addImportedSong, announce, saveCustomProgression]);
+  }, [addImportedSong, announce, saveCustomProgression, updatePreference]);
 
   return (
     <div className={`app-shell ${focusMode ? 'is-focus-mode' : ''}`}>
@@ -1073,7 +1137,7 @@ export function App() {
             <strong style={{ fontSize: '0.95rem' }}>
               {activeTab === 'songs'
                 ? `${transposedActiveSong.title} · ${transposedActiveSong.keyLabel}`
-                : `Cadence · ${TABS.find((t) => t.id === activeTab)?.label ?? 'Studio'}`}
+                : `Cadence · ${visibleTabs.find((t) => t.id === activeTab)?.label ?? 'Studio'}`}
             </strong>
             {activeTab === 'songs' && (
               <>
@@ -1139,18 +1203,40 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            <RoutinePickerButton
-              activeRoutine={routineTimer.state}
-              onStartRoutine={routineTimer.startRoutine}
-            />
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={focusMode}
-              onClick={() => setFocusMode(true)}
-            >
-              Focus
-            </button>
+            <div className="mode-switch-pill" role="group" aria-label="Interface complexity">
+              <button
+                type="button"
+                className="mode-switch-btn"
+                aria-pressed={isSimpleMode}
+                onClick={() => handleSetUiMode('simple')}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                className="mode-switch-btn"
+                aria-pressed={!isSimpleMode}
+                onClick={() => handleSetUiMode('studio')}
+              >
+                Full Studio
+              </button>
+            </div>
+            {!isSimpleMode && (
+              <>
+                <RoutinePickerButton
+                  activeRoutine={routineTimer.state}
+                  onStartRoutine={routineTimer.startRoutine}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={focusMode}
+                  onClick={() => setFocusMode(true)}
+                >
+                  Focus
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={`status-pill ${midi.anyInputConnected ? 'is-connected' : ''}`}
@@ -1160,7 +1246,7 @@ export function App() {
               {headerMidiLabel}
             </button>
             <button type="button" className="btn btn-sm" onClick={openSettings}>
-              Settings &amp; Hardware
+              {isSimpleMode ? 'Settings' : 'Settings & Hardware'}
             </button>
           </div>
         </header>
@@ -1195,7 +1281,7 @@ export function App() {
         {/* Accessible Mode Tablist */}
         {!focusMode && (
           <div className="mode-tablist" role="tablist" aria-label="Learning studios">
-            {TABS.map((tab, idx) => {
+            {visibleTabs.map((tab, idx) => {
               const selected = activeTab === tab.id;
               return (
                 <button
@@ -1228,6 +1314,22 @@ export function App() {
             aria-labelledby={`tab-${activeTab}`}
             className="workspace-panel"
           >
+          {activeTab === 'start' && (
+            <BeginnerHome
+              practiceNotes={practiceNotes}
+              anyMidiConnected={midi.anyInputConnected}
+              onConsumeRolledNotes={consumeRolledNotes}
+              onHighlightTarget={setBeginnerGuide}
+              onPlaybackNotesChange={setPlaybackNotes}
+              onGoToSongs={() => switchTab('songs')}
+              onGoToEasyChords={() => switchTab('chords')}
+              onGoToLessons={() => switchTab('lessons')}
+              onOpenConnectMidi={openSettings}
+              onSwitchToFullStudio={() => handleSetUiMode('studio')}
+              onAnnounce={announce}
+            />
+          )}
+
           {activeTab === 'chords' && (
             <ChordExplorer
               rootPc={chordRootPc}
@@ -1237,6 +1339,8 @@ export function App() {
               voicing={chordVoicing}
               activeNotes={activeNotes}
               isInDeck={progress.srsDeck.some((c) => c.id === `${chordRootPc}-${chordQualityId}`)}
+              simpleMode={isSimpleMode}
+              onSwitchToFullStudio={() => handleSetUiMode('studio')}
               onAddToDeck={addCardToDeck}
               onSelectRoot={setChordRootPc}
               onSelectQuality={handleSelectChordQuality}
@@ -1248,7 +1352,7 @@ export function App() {
             />
           )}
 
-          {activeTab !== 'chords' && (
+          {activeTab !== 'chords' && activeTab !== 'start' && (
             <Suspense fallback={<div className="muted" style={{ padding: '1rem' }}>Loading studio…</div>}>
               {activeTab === 'progressions' && (
                 <ProgressionStudio
@@ -1481,6 +1585,8 @@ export function App() {
                 setIncomingLooperSeq((n) => n + 1);
                 setActiveTab('progressions');
               }}
+              simpleMode={isSimpleMode}
+              onSwitchToFullStudio={() => handleSetUiMode('studio')}
             />
           )}
 
@@ -1636,6 +1742,7 @@ export function App() {
             onGrooveBpmChange={handleGrooveBpmChange}
             onToggleGroovePlay={handleToggleGroovePlay}
             onOpenMidi={openSettings}
+            simpleMode={isSimpleMode}
           />
 
           <PianoKeyboard
@@ -1647,6 +1754,7 @@ export function App() {
             showFingering={progress.showFingering}
             typingBaseMidi={typingBaseMidi}
             typingEnabled={progress.typingEnabled}
+            simpleMode={isSimpleMode}
             visualizerSlot={
               <>
                 <VaporwaveVisualizer

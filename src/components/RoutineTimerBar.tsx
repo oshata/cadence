@@ -83,7 +83,7 @@ export function RoutinePickerButton({
 
 interface RoutineBannerProps {
   state: ActiveRoutineState;
-  activeTab: RoutineTabTarget;
+  activeTab: string;
   onJumpToTab: (tab: RoutineTabTarget) => void;
   onTogglePause: () => void;
   onSkipBlock: () => void;

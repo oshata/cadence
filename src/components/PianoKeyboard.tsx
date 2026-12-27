@@ -24,6 +24,7 @@ interface PianoKeyboardProps {
   showFingering: boolean;
   typingBaseMidi: number;
   typingEnabled: boolean;
+  simpleMode?: boolean;
   visualizerSlot?: ReactNode;
   topSlot?: ReactNode;
   onNoteOn: (midi: number, source: 'pointer') => void;
@@ -39,6 +40,7 @@ export function PianoKeyboard({
   showFingering,
   typingBaseMidi,
   typingEnabled,
+  simpleMode = false,
   visualizerSlot,
   topSlot,
   onNoteOn,
@@ -120,12 +122,18 @@ export function PianoKeyboard({
       : undefined;
 
     const showIntervalBadge = Boolean(
-      hl && (hl.intervalLabel || hl.role === 'root' || hl.role === 'bass'),
+      hl && (hl.intervalLabel || hl.finger !== undefined || hl.role === 'root' || hl.role === 'bass'),
     );
     const badgeText =
       isPressed && hl
         ? '✓'
-        : hl?.intervalLabel ?? (hl?.role === 'root' ? 'R' : hl?.role === 'bass' ? 'B' : '');
+        : simpleMode && hl
+          ? hl.finger !== undefined
+            ? String(hl.finger)
+            : hl.role === 'root'
+              ? '★'
+              : '•'
+          : hl?.intervalLabel ?? (hl?.role === 'root' ? 'R' : hl?.role === 'bass' ? 'B' : '');
 
     let primaryLabel: string | undefined;
     if (labelMode === 'notes') {
@@ -137,6 +145,7 @@ export function PianoKeyboard({
     }
 
     const showSecondaryHint = labelMode === 'notes' && keyHint;
+    const isMiddleC = simpleMode && k.midi === 60 && !hl;
 
     return (
       <button
@@ -146,7 +155,7 @@ export function PianoKeyboard({
         className={classNames}
         style={keyStyle}
         aria-pressed={isPressed}
-        aria-label={`${displayNote}${roleLabel}${isPressed ? ', pressed' : ''}${
+        aria-label={`${displayNote}${k.midi === 60 ? ', Middle C' : ''}${roleLabel}${isPressed ? ', pressed' : ''}${
           keyHint ? `, shortcut ${keyHint}` : ''
         }`}
         onPointerDown={(e) => {
@@ -195,7 +204,12 @@ export function PianoKeyboard({
             {badgeText}
           </span>
         )}
-        {showFingering && hl?.finger !== undefined && (
+        {isMiddleC && (
+          <span className="key-middle-c-tag" aria-hidden="true">
+            Home
+          </span>
+        )}
+        {showFingering && !simpleMode && hl?.finger !== undefined && (
           <span className="key-finger" aria-hidden="true">
             {hl.finger}
           </span>
@@ -229,15 +243,15 @@ export function PianoKeyboard({
         <div className="piano-legend" aria-hidden="true">
           <span className="legend-item">
             <span className="legend-swatch root" />
-            Root
+            {simpleMode ? 'Start Key' : 'Root'}
           </span>
           <span className="legend-item">
             <span className="legend-swatch chord" />
-            Guide
+            {simpleMode ? 'Press These' : 'Guide'}
           </span>
           <span className="legend-item">
             <span className="legend-swatch pressed" />
-            Matched
+            {simpleMode ? 'Got It!' : 'Matched'}
           </span>
         </div>
       </div>

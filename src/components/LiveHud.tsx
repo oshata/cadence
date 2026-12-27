@@ -64,6 +64,16 @@ interface LiveHudProps {
   onGrooveBpmChange: (bpm: number) => void;
   onToggleGroovePlay: () => void;
   onOpenMidi: () => void;
+  simpleMode?: boolean;
+}
+
+function friendlyMoodTag(fullName: string): string {
+  const lower = fullName.toLowerCase();
+  if (lower.includes('major 7') || lower.includes('maj7')) return 'Dreamy';
+  if (lower.includes('sus4') || lower.includes('suspended 4')) return 'Heroic';
+  if (lower.includes('minor')) return 'Sad / Emotional';
+  if (lower.includes('major')) return 'Happy';
+  return '';
 }
 
 export function LiveHud({
@@ -110,6 +120,7 @@ export function LiveHud({
   onGrooveBpmChange,
   onToggleGroovePlay,
   onOpenMidi,
+  simpleMode = false,
 }: LiveHudProps) {
   const [samplerProgress, setSamplerProgress] = useState(() =>
     pianoEngine.getSamplerProgress(),
@@ -201,188 +212,258 @@ export function LiveHud({
           ? 'No MIDI'
           : 'MIDI / BLE';
 
+  const simpleMood = detected ? friendlyMoodTag(detected.fullName) : '';
+  const simpleReadout = detected
+    ? `${detected.fullName}${simpleMood ? ` (${simpleMood})` : ''}`
+    : sortedActive.length === 1
+      ? `Playing ${formatMidiSimple(sortedActive[0]).name}`
+      : sortedActive.length > 1
+        ? `Playing ${sortedActive.map((m) => formatMidiSimple(m).name).join(' + ')}`
+        : 'Press any glowing key below to play';
+
   return (
-    <section className="live-hud" aria-label="Live chord detector, staff, and audio controls">
-      {/* Live Chord Detector */}
-      <div className="hud-detector">
-        <span className="hud-label">Live Chord Detector</span>
-        <div className="detected-symbol">{detected ? detected.symbol : '—'}</div>
-        <div className="detected-name">
-          {detected ? detected.fullName : 'Play keys below or choose a chord above'}
-        </div>
-        <div className="note-pills">
-          {sortedActive.length > 0
-            ? sortedActive.map((midi) => {
-                const n = formatMidiSimple(midi);
-                return (
-                  <span key={midi} className="note-pill is-root">
-                    {n.label}
-                  </span>
-                );
-              })
-            : targetNotes.map((n) => (
-                <span
-                  key={`t-${n.midi}`}
-                  className={`note-pill ${rootPc === n.pitchClass ? 'is-root' : 'is-chord'}`}
-                >
-                  {n.name}
-                </span>
-              ))}
-        </div>
-        <div className="velocity-meter" aria-label="Touch dynamics velocity meter">
-          <span className="velocity-badge">{dynamic ? dynamic.marking : 'mf'}</span>
-          <div className="velocity-track" aria-hidden="true">
-            <div
-              className="velocity-fill"
-              style={{ inlineSize: `${dynamic ? dynamic.pct : 0}%` }}
-            />
+    <section
+      className={`live-hud ${simpleMode ? 'is-simple' : ''}`}
+      aria-label="Live chord detector, staff, and audio controls"
+    >
+      {simpleMode ? (
+        <>
+          <div className="hud-detector">
+            <span className="hud-label">What You&apos;re Playing</span>
+            <div className="detected-symbol" style={{ fontSize: 'clamp(1.2rem, 1rem + 0.6vw, 1.5rem)' }}>
+              {detected ? detected.fullName : sortedActive.length > 0 ? sortedActive.map((m) => formatMidiSimple(m).name).join(' · ') : 'Ready to Play'}
+            </div>
+            <div className="detected-name">
+              {detected
+                ? simpleMood
+                  ? `Nice! That's a ${simpleMood.toLowerCase()} chord.`
+                  : `Nice! You're playing ${detected.fullName}.`
+                : simpleReadout}
+            </div>
           </div>
-          <span className="muted" style={{ fontSize: '0.68rem' }}>
-            {dynamic ? dynamic.label : 'Touch'}
-          </span>
-        </div>
-      </div>
 
-      {/* Live Grand Staff */}
-      <div className="hud-staff">
-        <GrandStaff
-          activeMidis={activeNotes}
-          targetNotes={targetNotes}
-          rootPc={rootPc}
-          title="Live grand staff"
-        />
-      </div>
+          <div className="hud-controls">
+            <div className="controls-row">
+              <label className="control-field" htmlFor="preset-select">
+                <span>Sound</span>
+                <select
+                  id="preset-select"
+                  value={preset}
+                  disabled={!synthEnabled}
+                  onChange={(e) => onPresetChange(e.target.value as PianoPreset)}
+                >
+                  <option value="grand">Grand Piano</option>
+                  <option value="sampled">Concert Grand</option>
+                  <option value="electric">Electric Piano</option>
+                  <option value="felt">Soft Piano</option>
+                  <option value="dx7">Vaporwave Synth</option>
+                </select>
+              </label>
 
-      {/* Instrument Controls (streamlined 2 rows + native popover for secondary toggles) */}
-      <div className="hud-controls">
-        <div className="controls-row">
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            disabled={startMidi <= 24}
-            aria-label="Shift keyboard down one octave"
-            onClick={() => onShiftOctave(-12)}
-          >
-            − Oct
-          </button>
-          <span className="control-field">
-            {formatMidiSimple(startMidi).label}–{formatMidiSimple(endMidi).label}
-          </span>
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            disabled={startMidi >= 72}
-            aria-label="Shift keyboard up one octave"
-            onClick={() => onShiftOctave(12)}
-          >
-            + Oct
-          </button>
-
-          <label className="control-field" htmlFor="preset-select">
-            <span>Tone</span>
-            <select
-              id="preset-select"
-              value={preset}
-              disabled={!synthEnabled}
-              onChange={(e) => onPresetChange(e.target.value as PianoPreset)}
-            >
-              <option value="grand">Grand (Synth)</option>
-              <option value="sampled">Concert Grand (Sampled)</option>
-              <option value="electric">Electric</option>
-              <option value="felt">Felt</option>
-              <option value="dx7">DX7: {activeDx7VoiceName}</option>
-            </select>
-          </label>
-          {preset === 'sampled' && synthEnabled && (
-            <span className={`sampler-status is-${samplerProgress.status}`} role="status">
-              {samplerProgress.status === 'loading'
-                ? `Loading ${samplerProgress.loaded}/${samplerProgress.total}…`
-                : samplerProgress.status === 'ready'
-                  ? 'Sampled Ready'
-                  : samplerProgress.status === 'fallback'
-                    ? 'Offline · Synth'
-                    : 'Loads on play'}
-            </span>
-          )}
-        </div>
-
-        <div className="controls-row">
-          <button
-            type="button"
-            className={`btn btn-sm ${isRecording ? 'btn-danger' : 'btn-toggle'}`}
-            aria-pressed={isRecording}
-            disabled={!synthEnabled}
-            onClick={toggleRecording}
-            title="Record live piano audio take to WAV"
-          >
-            {isRecording
-              ? `■ Stop ${Math.floor(recSeconds / 60)}:${String(recSeconds % 60).padStart(2, '0')}`
-              : '● Rec Take'}
-          </button>
-          {recordedTake && !isRecording && (
-            <>
-              <button type="button" className="btn btn-sm btn-secondary" onClick={toggleReplay}>
-                {isReplaying ? '■ Stop' : `▶ ${recordedTake.durationSec}s`}
-              </button>
               <button
                 type="button"
-                className="btn btn-sm"
-                onClick={downloadWavTake}
-                aria-label="Download recorded take as WAV"
+                className="btn btn-sm btn-secondary hud-popover-trigger"
+                popoverTarget="hud-controls-popover"
               >
-                ↓ .wav
+                Sound &amp; Keys ▾
               </button>
-            </>
-          )}
 
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary hud-popover-trigger"
-            popoverTarget="hud-controls-popover"
-          >
-            Controls ▾
-          </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={onStopSound}
+                aria-label="Stop all playing sound"
+              >
+                Stop
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Live Chord Detector */}
+          <div className="hud-detector">
+            <span className="hud-label">Live Chord Detector</span>
+            <div className="detected-symbol">{detected ? detected.symbol : '—'}</div>
+            <div className="detected-name">
+              {detected ? detected.fullName : 'Play keys below or choose a chord above'}
+            </div>
+            <div className="note-pills">
+              {sortedActive.length > 0
+                ? sortedActive.map((midi) => {
+                    const n = formatMidiSimple(midi);
+                    return (
+                      <span key={midi} className="note-pill is-root">
+                        {n.label}
+                      </span>
+                    );
+                  })
+                : targetNotes.map((n) => (
+                    <span
+                      key={`t-${n.midi}`}
+                      className={`note-pill ${rootPc === n.pitchClass ? 'is-root' : 'is-chord'}`}
+                    >
+                      {n.name}
+                    </span>
+                  ))}
+            </div>
+            <div className="velocity-meter" aria-label="Touch dynamics velocity meter">
+              <span className="velocity-badge">{dynamic ? dynamic.marking : 'mf'}</span>
+              <div className="velocity-track" aria-hidden="true">
+                <div
+                  className="velocity-fill"
+                  style={{ inlineSize: `${dynamic ? dynamic.pct : 0}%` }}
+                />
+              </div>
+              <span className="muted" style={{ fontSize: '0.68rem' }}>
+                {dynamic ? dynamic.label : 'Touch'}
+              </span>
+            </div>
+          </div>
 
-          {groovePlaying && (
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed="true"
-              onClick={() => {
-                grooveEngine.stop();
-                onToggleGroovePlay();
-              }}
-              title="Stop active backing groove"
-            >
-              ♪ {GROOVE_PRESETS.find((g) => g.id === groovePreset)?.label ?? 'Groove'} ■
-            </button>
-          )}
+          {/* Live Grand Staff */}
+          <div className="hud-staff">
+            <GrandStaff
+              activeMidis={activeNotes}
+              targetNotes={targetNotes}
+              rootPc={rootPc}
+              title="Live grand staff"
+            />
+          </div>
 
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={onStopSound}
-            aria-label="Stop all playing sound"
-          >
-            Stop
-          </button>
+          {/* Instrument Controls (streamlined 2 rows + native popover for secondary toggles) */}
+          <div className="hud-controls">
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-sm btn-icon"
+                disabled={startMidi <= 24}
+                aria-label="Shift keyboard down one octave"
+                onClick={() => onShiftOctave(-12)}
+              >
+                − Oct
+              </button>
+              <span className="control-field">
+                {formatMidiSimple(startMidi).label}–{formatMidiSimple(endMidi).label}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-icon"
+                disabled={startMidi >= 72}
+                aria-label="Shift keyboard up one octave"
+                onClick={() => onShiftOctave(12)}
+              >
+                + Oct
+              </button>
 
-          <button
-            type="button"
-            className={`status-pill ${anyInputConnected ? 'is-connected' : ''}`}
-            onClick={onOpenMidi}
-          >
-            <span className="badge-dot" aria-hidden="true" />
-            {midiBadgeLabel}
-          </button>
-        </div>
+              <label className="control-field" htmlFor="preset-select">
+                <span>Tone</span>
+                <select
+                  id="preset-select"
+                  value={preset}
+                  disabled={!synthEnabled}
+                  onChange={(e) => onPresetChange(e.target.value as PianoPreset)}
+                >
+                  <option value="grand">Grand (Synth)</option>
+                  <option value="sampled">Concert Grand (Sampled)</option>
+                  <option value="electric">Electric</option>
+                  <option value="felt">Felt</option>
+                  <option value="dx7">DX7: {activeDx7VoiceName}</option>
+                </select>
+              </label>
+              {preset === 'sampled' && synthEnabled && (
+                <span className={`sampler-status is-${samplerProgress.status}`} role="status">
+                  {samplerProgress.status === 'loading'
+                    ? `Loading ${samplerProgress.loaded}/${samplerProgress.total}…`
+                    : samplerProgress.status === 'ready'
+                      ? 'Sampled Ready'
+                      : samplerProgress.status === 'fallback'
+                        ? 'Offline · Synth'
+                        : 'Loads on play'}
+                </span>
+              )}
+            </div>
 
-        {/* Secondary instrument toggles in native top-layer popover */}
-        <div
-          id="hud-controls-popover"
-          className="hud-popover"
-          popover="auto"
-        >
+            <div className="controls-row">
+              <button
+                type="button"
+                className={`btn btn-sm ${isRecording ? 'btn-danger' : 'btn-toggle'}`}
+                aria-pressed={isRecording}
+                disabled={!synthEnabled}
+                onClick={toggleRecording}
+                title="Record live piano audio take to WAV"
+              >
+                {isRecording
+                  ? `■ Stop ${Math.floor(recSeconds / 60)}:${String(recSeconds % 60).padStart(2, '0')}`
+                  : '● Rec Take'}
+              </button>
+              {recordedTake && !isRecording && (
+                <>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={toggleReplay}>
+                    {isReplaying ? '■ Stop' : `▶ ${recordedTake.durationSec}s`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={downloadWavTake}
+                    aria-label="Download recorded take as WAV"
+                  >
+                    ↓ .wav
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary hud-popover-trigger"
+                popoverTarget="hud-controls-popover"
+              >
+                Controls ▾
+              </button>
+
+              {groovePlaying && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed="true"
+                  onClick={() => {
+                    grooveEngine.stop();
+                    onToggleGroovePlay();
+                  }}
+                  title="Stop active backing groove"
+                >
+                  ♪ {GROOVE_PRESETS.find((g) => g.id === groovePreset)?.label ?? 'Groove'} ■
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={onStopSound}
+                aria-label="Stop all playing sound"
+              >
+                Stop
+              </button>
+
+              <button
+                type="button"
+                className={`status-pill ${anyInputConnected ? 'is-connected' : ''}`}
+                onClick={onOpenMidi}
+              >
+                <span className="badge-dot" aria-hidden="true" />
+                {midiBadgeLabel}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Secondary instrument toggles in native top-layer popover */}
+      <div
+        id="hud-controls-popover"
+        className="hud-popover"
+        popover="auto"
+      >
           <div className="hud-popover-header">
             <span className="field-label">Instrument &amp; Display</span>
             <button
@@ -637,7 +718,6 @@ export function LiveHud({
             </label>
           </div>
         </div>
-      </div>
     </section>
   );
 }

@@ -1,0 +1,342 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { pianoEngine } from '../audio/pianoEngine';
+import { normalizePc } from '../music/theory';
+
+export interface BeginnerGuideTarget {
+  midis: number[];
+  rootMidi: number;
+  fingers: Record<number, number>;
+}
+
+interface BeginnerStepDef {
+  id: string;
+  badge: string;
+  title: string;
+  instruction: string;
+  whyItSoundsGood: string;
+  targetMidis: number[];
+  rootMidi: number;
+  fingers: Record<number, number>;
+  matchMode: 'exact' | 'chord-pcs';
+  celebration: string;
+}
+
+export const BEGINNER_FIRST_WIN_STEPS: readonly BeginnerStepDef[] = [
+  {
+    id: 'find-middle-c',
+    badge: 'Step 1 of 4',
+    title: 'Find Your Home Key (Middle C)',
+    instruction:
+      'Press the glowing pink C4 key below — tap it with your mouse/finger, press "A" on your computer keyboard, or press C4 on your M-VAVE FM-1.',
+    whyItSoundsGood:
+      'Middle C sits right to the left of the group of two black keys. Almost every piano song starts by finding this anchor!',
+    targetMidis: [60],
+    rootMidi: 60,
+    fingers: { 60: 1 },
+    matchMode: 'exact',
+    celebration: 'You found Middle C! Every pianist starts right here.',
+  },
+  {
+    id: 'first-happy-chord',
+    badge: 'Step 2 of 4',
+    title: 'Play Your First Happy Chord (C Major)',
+    instruction:
+      'Now press all 3 glowing keys (C, E, and G) together — or roll them gently one after another.',
+    whyItSoundsGood:
+      'Skipping one white key between fingers (C → E → G) creates a bright, happy sound called C Major. You can use fingers 1 (thumb), 3 (middle), and 5 (pinky).',
+    targetMidis: [60, 64, 67],
+    rootMidi: 60,
+    fingers: { 60: 1, 64: 3, 67: 5 },
+    matchMode: 'chord-pcs',
+    celebration: 'Awesome! You just played a real C Major piano chord!',
+  },
+  {
+    id: 'first-sad-chord',
+    badge: 'Step 3 of 4',
+    title: 'Turn It Emotional (A Minor)',
+    instruction:
+      'Keep your exact same hand shape, and play the 3 glowing keys starting on A (A, C, and E).',
+    whyItSoundsGood:
+      'Notice how shifting the same 3-finger shape down to A instantly turns the mood thoughtful and nostalgic — the heart of emotional movie & RPG themes!',
+    targetMidis: [57, 60, 64],
+    rootMidi: 57,
+    fingers: { 57: 1, 60: 3, 64: 5 },
+    matchMode: 'chord-pcs',
+    celebration: 'Beautiful! You can already hear the mood shift from happy to emotional.',
+  },
+  {
+    id: 'uplifting-f-chord',
+    badge: 'Step 4 of 4',
+    title: 'Add the Big Lift (F Major)',
+    instruction:
+      'Play F, A, and C together on the glowing keys below to complete a real 3-chord song feeling!',
+    whyItSoundsGood:
+      'Moving from C → Am → F is the backbone of hundreds of famous pop, anime, and Final Fantasy ballads.',
+    targetMidis: [53, 57, 60],
+    rootMidi: 53,
+    fingers: { 53: 1, 57: 3, 60: 5 },
+    matchMode: 'chord-pcs',
+    celebration: 'You did it! You just played 3 real chords and unlocked your first song palette!',
+  },
+];
+
+interface BeginnerHomeProps {
+  practiceNotes: ReadonlySet<number>;
+  anyMidiConnected: boolean;
+  onConsumeRolledNotes: () => void;
+  onHighlightTarget: (target: BeginnerGuideTarget | null) => void;
+  onPlaybackNotesChange: (midis: number[]) => void;
+  onGoToSongs: () => void;
+  onGoToEasyChords: () => void;
+  onGoToLessons: () => void;
+  onOpenConnectMidi: () => void;
+  onSwitchToFullStudio: () => void;
+  onAnnounce: (msg: string) => void;
+}
+
+export function BeginnerHome({
+  practiceNotes,
+  anyMidiConnected,
+  onConsumeRolledNotes,
+  onHighlightTarget,
+  onPlaybackNotesChange,
+  onGoToSongs,
+  onGoToEasyChords,
+  onGoToLessons,
+  onOpenConnectMidi,
+  onSwitchToFullStudio,
+  onAnnounce,
+}: BeginnerHomeProps) {
+  const [stepIdx, setStepIdx] = useState(0);
+  const [completedAll, setCompletedAll] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+  const lockRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+
+  const currentStep = BEGINNER_FIRST_WIN_STEPS[stepIdx] ?? BEGINNER_FIRST_WIN_STEPS[0];
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const targetObj = useMemo<BeginnerGuideTarget | null>(() => {
+    if (completedAll) return null;
+    return {
+      midis: currentStep.targetMidis,
+      rootMidi: currentStep.rootMidi,
+      fingers: currentStep.fingers,
+    };
+  }, [completedAll, currentStep]);
+
+  useEffect(() => {
+    onHighlightTarget(targetObj);
+    return () => onHighlightTarget(null);
+  }, [onHighlightTarget, targetObj]);
+
+  useEffect(() => {
+    if (completedAll || lockRef.current || practiceNotes.size === 0) return;
+
+    let matched = false;
+    if (currentStep.matchMode === 'exact') {
+      matched = currentStep.targetMidis.every((m) => practiceNotes.has(m));
+    } else {
+      const targetPcs = new Set(currentStep.targetMidis.map((m) => normalizePc(m)));
+      const playedPcs = new Set(Array.from(practiceNotes).map((m) => normalizePc(m)));
+      matched = Array.from(targetPcs).every((pc) => playedPcs.has(pc));
+    }
+
+    if (matched) {
+      lockRef.current = true;
+      onConsumeRolledNotes();
+      setBanner(currentStep.celebration);
+      onAnnounce(currentStep.celebration);
+
+      const isLast = stepIdx >= BEGINNER_FIRST_WIN_STEPS.length - 1;
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        if (isLast) {
+          setCompletedAll(true);
+        } else {
+          setStepIdx((i) => i + 1);
+          setBanner(null);
+        }
+        lockRef.current = false;
+      }, 1150);
+    }
+  }, [completedAll, currentStep, onAnnounce, onConsumeRolledNotes, practiceNotes, stepIdx]);
+
+  const hearExample = () => {
+    pianoEngine.playChord(currentStep.targetMidis, 1100, 35, onPlaybackNotesChange);
+  };
+
+  const resetGuide = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    lockRef.current = false;
+    setStepIdx(0);
+    setCompletedAll(false);
+    setBanner(null);
+  };
+
+  return (
+    <div className="section-stack beginner-home">
+      {/* Main Interactive 60-Second First Win Card */}
+      <section className="beginner-hero-card" aria-label="60-second beginner piano start">
+        <div className="beginner-hero-top">
+          <div className="section-stack" style={{ gap: '0.45rem' }}>
+            <span className="note-pill is-root" style={{ alignSelf: 'flex-start' }}>
+              {completedAll ? '🎉 First 4 Steps Complete!' : currentStep.badge}
+            </span>
+            <h2 className="chord-title-lg" style={{ fontSize: 'clamp(1.35rem, 1.1rem + 0.8vw, 1.85rem)' }}>
+              {completedAll
+                ? 'You just played your first piano chords!'
+                : currentStep.title}
+            </h2>
+            <p className="beginner-lead">
+              {completedAll
+                ? 'Zero sheet music required — pick a song below and Cadence will wait patiently for every key you press.'
+                : currentStep.instruction}
+            </p>
+            {!completedAll && (
+              <p className="muted" style={{ fontSize: '0.86rem' }}>
+                <strong>Why it works:</strong> {currentStep.whyItSoundsGood}
+              </p>
+            )}
+          </div>
+
+          <div className="beginner-hero-actions">
+            {!completedAll ? (
+              <>
+                <button type="button" className="btn btn-primary" onClick={hearExample}>
+                  ▶ Hear How It Sounds
+                </button>
+                <div className="controls-row">
+                  {stepIdx > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setBanner(null);
+                        setStepIdx((i) => Math.max(0, i - 1));
+                      }}
+                    >
+                      ← Back
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setBanner(null);
+                      if (stepIdx >= BEGINNER_FIRST_WIN_STEPS.length - 1) {
+                        setCompletedAll(true);
+                      } else {
+                        setStepIdx((i) => i + 1);
+                      }
+                    }}
+                  >
+                    Skip Step →
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-primary" onClick={onGoToSongs}>
+                  🎵 Play Your First Song →
+                </button>
+                <button type="button" className="btn btn-sm" onClick={resetGuide}>
+                  ↻ Replay Intro
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Step dots */}
+        <div className="beginner-step-dots" aria-label={`Step ${stepIdx + 1} of ${BEGINNER_FIRST_WIN_STEPS.length}`}>
+          {BEGINNER_FIRST_WIN_STEPS.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`beginner-step-pill ${
+                completedAll || i < stepIdx
+                  ? 'is-done'
+                  : i === stepIdx
+                    ? 'is-current'
+                    : ''
+              }`}
+              onClick={() => {
+                setCompletedAll(false);
+                setBanner(null);
+                setStepIdx(i);
+              }}
+            >
+              {completedAll || i < stepIdx ? '✓' : i + 1}. {s.title.split('(')[0].trim()}
+            </button>
+          ))}
+        </div>
+
+        {banner && (
+          <div className="feedback-banner is-success" role="status">
+            <span aria-hidden="true">✓</span>
+            <span>{banner}</span>
+          </div>
+        )}
+      </section>
+
+      {/* 3 Simple Visual Next-Step Cards */}
+      <div className="beginner-paths-grid">
+        <button type="button" className="beginner-path-card" onClick={onGoToSongs}>
+          <span className="beginner-path-icon" aria-hidden="true">🎵</span>
+          <strong>Play Real Songs</strong>
+          <span className="muted">
+            Follow glowing falling notes. The song waits for you on every note so you can never fall behind.
+          </span>
+          <span className="beginner-path-cta">Open Play Songs →</span>
+        </button>
+
+        <button type="button" className="beginner-path-card" onClick={onGoToEasyChords}>
+          <span className="beginner-path-icon" aria-hidden="true">✨</span>
+          <strong>Explore Chord Moods</strong>
+          <span className="muted">
+            Try Happy, Sad, Dreamy, and Heroic chords without confusing music theory terms.
+          </span>
+          <span className="beginner-path-cta">Open Easy Chords →</span>
+        </button>
+
+        <button
+          type="button"
+          className="beginner-path-card"
+          onClick={anyMidiConnected ? onGoToLessons : onOpenConnectMidi}
+        >
+          <span className="beginner-path-icon" aria-hidden="true">🎹</span>
+          <strong>{anyMidiConnected ? 'Step-by-Step Lessons' : 'Connect Your Keyboard'}</strong>
+          <span className="muted">
+            {anyMidiConnected
+              ? 'Your MIDI keyboard is connected! Follow guided bite-sized lessons at your own pace.'
+              : 'Plug in your M-VAVE FM-1 via USB-C or pair over Bluetooth so real keys light up here.'}
+          </span>
+          <span className="beginner-path-cta">
+            {anyMidiConnected ? 'Start Lessons →' : 'Connect FM-1 / MIDI →'}
+          </span>
+        </button>
+      </div>
+
+      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+        <span className="muted" style={{ fontSize: '0.82rem' }}>
+          No piano plugged in? Click/tap the keys below, or press <kbd>A</kbd> <kbd>S</kbd>{' '}
+          <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> on your computer keyboard.
+        </span>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onSwitchToFullStudio}
+        >
+          Unlock Full Studio (All 7 Tabs &amp; Pro Tools) →
+        </button>
+      </div>
+    </div>
+  );
+}

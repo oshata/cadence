@@ -2301,6 +2301,182 @@
     line-height: 1;
   }
 
+  /* Wave-14: Beginner-First Simple Mode, Start Here Hero & Easy Mood Cards */
+  .beginner-home {
+    gap: 1rem;
+  }
+
+  .beginner-hero-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: clamp(1rem, 2.2vw, 1.45rem);
+    border-radius: var(--radius-md);
+    background: linear-gradient(
+      145deg,
+      color-mix(in oklab, var(--color-accent) 10%, var(--color-canvas)) 0%,
+      color-mix(in oklab, var(--color-secondary) 8%, var(--color-canvas)) 100%
+    );
+    border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--color-border-strong));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .beginner-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem 1.25rem;
+  }
+
+  .beginner-hero-top > :first-child {
+    flex: 1 1 320px;
+  }
+
+  .beginner-hero-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 680px) {
+    .beginner-hero-actions {
+      align-items: flex-start;
+      inline-size: 100%;
+    }
+  }
+
+  .beginner-lead {
+    font-size: 0.96rem;
+    line-height: 1.5;
+    color: var(--color-ink);
+    max-inline-size: 62ch;
+  }
+
+  .beginner-step-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .beginner-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.72rem;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    background-color: var(--color-surface);
+    color: var(--color-ink-secondary);
+    border: 1px solid var(--color-border-strong);
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+
+    &.is-current {
+      background-color: var(--color-accent);
+      color: var(--color-accent-ink);
+      border-color: var(--color-accent);
+      box-shadow: var(--glow-accent);
+    }
+
+    &.is-done {
+      background-color: color-mix(in oklab, var(--color-success) 18%, var(--color-surface));
+      color: var(--color-ink);
+      border-color: var(--color-success);
+    }
+  }
+
+  .beginner-paths-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .beginner-path-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: start;
+    gap: 0.4rem;
+    padding: 1rem 1.05rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-ink);
+    transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
+
+    &:hover {
+      border-color: var(--color-accent);
+      background-color: color-mix(in oklab, var(--color-accent) 7%, var(--color-canvas));
+      transform: translateY(-1px);
+    }
+
+    & > strong {
+      font-size: 1rem;
+    }
+
+    & > .muted {
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+  }
+
+  .beginner-path-icon {
+    font-size: 1.35rem;
+    line-height: 1;
+  }
+
+  .beginner-path-cta {
+    margin-block-start: auto;
+    padding-block-start: 0.35rem;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--color-accent);
+  }
+
+  .easy-mood-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  @media (max-width: 520px) {
+    .easy-mood-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .songs-grid-simple {
+    max-block-size: 310px;
+  }
+
+  .easy-mood-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: start;
+    gap: 0.35rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-ink);
+    transition: border-color 120ms ease, background-color 120ms ease;
+
+    &:hover:not([aria-pressed="true"]) {
+      border-color: var(--color-secondary);
+      background-color: var(--color-subtle);
+    }
+
+    &[aria-pressed="true"] {
+      border-color: var(--color-accent);
+      background-color: color-mix(in oklab, var(--color-accent) 14%, var(--color-canvas));
+      box-shadow: var(--glow-accent);
+    }
+  }
+
   @media print {
     body {
       background: #ffffff !important;
