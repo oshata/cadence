@@ -632,6 +632,42 @@ export function LiveHud({
                 {groovePlaying ? '■ Stop Beat' : '▶ Vaporwave Beat'}
               </button>
             </div>
+            <div className="hud-popover-divider" />
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="field-label">Record &amp; Listen Back</span>
+              <div className="controls-row">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${isRecording ? 'btn-danger' : 'btn-toggle'}`}
+                  aria-pressed={isRecording}
+                  disabled={!synthEnabled}
+                  onClick={toggleRecording}
+                >
+                  {isRecording
+                    ? `■ Stop ${Math.floor(recSeconds / 60)}:${String(recSeconds % 60).padStart(2, '0')}`
+                    : '● Record Clip'}
+                </button>
+                {recordedTake && !isRecording && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      onClick={toggleReplay}
+                    >
+                      {isReplaying ? '■ Stop' : `▶ ${recordedTake.durationSec}s`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={downloadWavTake}
+                      aria-label="Download recorded clip as WAV"
+                    >
+                      ↓ .wav
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </>
         ) : (
           <>

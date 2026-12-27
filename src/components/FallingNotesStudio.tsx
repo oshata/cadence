@@ -490,6 +490,25 @@ export function FallingNotesControls({
                       );
                     })}
                   </div>
+                  {session.loopEnabled && session.mode === 'wait' && (
+                    <div className="controls-row" style={{ marginBlockStart: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-toggle"
+                        aria-pressed={session.autoSpeedUp}
+                        onClick={() => {
+                          if (!session.autoSpeedUp && session.tempoScale >= 0.9) {
+                            onTempoScaleChange(0.75);
+                          }
+                          onToggleAutoSpeedUp();
+                        }}
+                      >
+                        {session.autoSpeedUp
+                          ? '✓ Building Speed (+5% each pass)'
+                          : 'Build Speed Automatically (+5%)'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })()}

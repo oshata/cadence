@@ -19,12 +19,14 @@ import {
   HandIndependenceLab,
   type IndependenceKeyGuide,
 } from './HandIndependenceLab';
+import { EchoTuneGame } from './EchoTuneGame';
 import type { LiveNoteEvent } from './PhraseLooper';
 
 export type LearnSubView = 'lessons' | 'scales' | 'independence';
 
 interface LessonsAndScalesProps {
   activeNotes: ReadonlySet<number>;
+  lastPressedMidi?: { midi: number; seq: number } | null;
   lastNoteEvent?: LiveNoteEvent | null;
   completedLessonIds: readonly string[];
   srsDeck: readonly SrsCard[];
@@ -48,6 +50,7 @@ interface LessonsAndScalesProps {
 
 export function LessonsAndScales({
   activeNotes,
+  lastPressedMidi = null,
   lastNoteEvent = null,
   completedLessonIds,
   srsDeck,
@@ -70,7 +73,8 @@ export function LessonsAndScales({
 }: LessonsAndScalesProps) {
   const [subView, setSubView] = useState<LearnSubView>('lessons');
   const [trackFilter, setTrackFilter] = useState<'all' | LessonTrack>('all');
-  const [simpleShowAllLessons, setSimpleShowAllLessons] = useState(false);
+  const [simpleViewMode, setSimpleViewMode] = useState<'starter' | 'all' | 'echo'>('starter');
+  const [echoHintMidi, setEchoHintMidi] = useState<number | null>(null);
   const [lessonId, setLessonId] = useState(LESSONS[0].id);
   const [stepIndex, setStepIndex] = useState(0);
   const [seqIndex, setSeqIndex] = useState(0);
@@ -111,6 +115,27 @@ export function LessonsAndScales({
 
   useEffect(() => {
     onSubViewChange(subView);
+    if (simpleMode && simpleViewMode === 'echo') {
+      onHighlightScale(null);
+      onHighlightIndependence?.(null);
+      if (echoHintMidi !== null) {
+        onHighlightLessonStep(
+          {
+            id: 'echo-hint',
+            prompt: 'Hint',
+            instruction: '',
+            tip: '',
+            whyItWorks: '',
+            targetMidis: [echoHintMidi],
+            matchMode: 'exact_midis',
+          },
+          0,
+        );
+      } else {
+        onHighlightLessonStep(null, 0);
+      }
+      return;
+    }
     if (subView === 'lessons') {
       onHighlightScale(null);
       onHighlightIndependence?.(null);
@@ -123,7 +148,7 @@ export function LessonsAndScales({
       onHighlightLessonStep(null, 0);
       onHighlightScale(null);
     }
-  }, [builtScale, currentStep, onHighlightIndependence, onHighlightLessonStep, onHighlightScale, onSubViewChange, seqIndex, subView]);
+  }, [builtScale, currentStep, echoHintMidi, onHighlightIndependence, onHighlightLessonStep, onHighlightScale, onSubViewChange, seqIndex, simpleMode, simpleViewMode, subView]);
 
   useEffect(() => {
     if (subView !== 'lessons' || !currentStep || activeNotes.size === 0 || advancingRef.current) {
@@ -220,6 +245,7 @@ export function LessonsAndScales({
 
   if (simpleMode) {
     const beginnerLessons = LESSONS.filter((l) => l.level === 'Beginner');
+    const simpleShowAllLessons = simpleViewMode === 'all';
     const simpleLessons = simpleShowAllLessons ? LESSONS : beginnerLessons;
     const beginnerDone = beginnerLessons.filter((l) => completedLessonIds.includes(l.id)).length;
     const beginnerPct = Math.round((beginnerDone / Math.max(1, beginnerLessons.length)) * 100);
@@ -244,42 +270,59 @@ export function LessonsAndScales({
             <button
               type="button"
               className="chip"
-              aria-pressed={!simpleShowAllLessons}
-              onClick={() => setSimpleShowAllLessons(false)}
+              aria-pressed={simpleViewMode === 'starter'}
+              onClick={() => setSimpleViewMode('starter')}
             >
               Beginner Path ({beginnerDone}/{beginnerLessons.length})
             </button>
             <button
               type="button"
               className="chip"
-              aria-pressed={simpleShowAllLessons}
-              onClick={() => setSimpleShowAllLessons(true)}
+              aria-pressed={simpleViewMode === 'all'}
+              onClick={() => setSimpleViewMode('all')}
             >
               All Lessons ({completedCount}/{LESSONS.length})
             </button>
-          </div>
-          <div style={{ minInlineSize: '180px', flex: '0 1 240px' }}>
-            <div className="muted" style={{ fontSize: '0.76rem', marginBlockEnd: '0.2rem' }}>
-              {simpleShowAllLessons
-                ? `${completedCount} of ${LESSONS.length} lessons complete (${pct}%)`
-                : `${beginnerDone} of ${beginnerLessons.length} starter lessons complete (${beginnerPct}%)`}
-            </div>
-            <div
-              className="progress-track"
-              role="progressbar"
-              aria-valuenow={simpleShowAllLessons ? pct : beginnerPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Lesson progress"
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={simpleViewMode === 'echo'}
+              onClick={() => setSimpleViewMode('echo')}
             >
-              <div
-                className="progress-fill"
-                style={{ inlineSize: `${simpleShowAllLessons ? pct : beginnerPct}%` }}
-              />
-            </div>
+              🎵 Echo the Tune
+            </button>
           </div>
+          {simpleViewMode !== 'echo' && (
+            <div style={{ minInlineSize: '180px', flex: '0 1 240px' }}>
+              <div className="muted" style={{ fontSize: '0.76rem', marginBlockEnd: '0.2rem' }}>
+                {simpleShowAllLessons
+                  ? `${completedCount} of ${LESSONS.length} lessons complete (${pct}%)`
+                  : `${beginnerDone} of ${beginnerLessons.length} starter lessons complete (${beginnerPct}%)`}
+              </div>
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-valuenow={simpleShowAllLessons ? pct : beginnerPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Lesson progress"
+              >
+                <div
+                  className="progress-fill"
+                  style={{ inlineSize: `${simpleShowAllLessons ? pct : beginnerPct}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
+        {simpleViewMode === 'echo' ? (
+          <EchoTuneGame
+            lastPressedMidi={lastPressedMidi}
+            onHighlightHintMidi={setEchoHintMidi}
+            onAnnounce={onAnnounce}
+          />
+        ) : (
         <div className="explorer-grid">
           <div className="lesson-list lesson-list-scroll" role="group" aria-label="Step-by-step lessons">
             {simpleLessons.map((lesson, idx) => {
@@ -412,6 +455,7 @@ export function LessonsAndScales({
             </div>
           </aside>
         </div>
+        )}
 
         {onSwitchToFullStudio && (
           <div className="controls-row" style={{ justifyContent: 'space-between' }}>

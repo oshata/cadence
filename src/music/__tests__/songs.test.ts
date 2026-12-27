@@ -16,12 +16,12 @@ import {
 } from '../songs';
 
 describe('songs & falling notes', () => {
-  it('defines 22 playable songs including 13 original JRPG & 3 Vaporwave/Lo-Fi etudes within C3–C6 bounds', () => {
-    expect(SONGS.length).toBe(22);
+  it('defines 25 playable songs including 14 original JRPG & 4 Vaporwave/Lo-Fi etudes within C3–C6 bounds', () => {
+    expect(SONGS.length).toBe(25);
     const jrpgSongs = SONGS.filter((s) => s.category === 'jrpg');
-    expect(jrpgSongs.length).toBe(13);
+    expect(jrpgSongs.length).toBe(14);
     const vaporSongs = SONGS.filter((s) => s.category === 'vaporwave');
-    expect(vaporSongs.length).toBe(3);
+    expect(vaporSongs.length).toBe(4);
     for (const song of SONGS) {
       expect(song.notes.length).toBeGreaterThan(10);
       expect(getSongBeatsPerBar(song)).toBeGreaterThan(0);

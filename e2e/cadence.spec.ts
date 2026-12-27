@@ -41,6 +41,7 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByText('Labels on Keys')).toBeVisible();
     await expect(page.getByText('Visual Beat Pulse (1–2–3–4)')).toBeVisible();
     await expect(page.getByText('Chill Backing Beat')).toBeVisible();
+    await expect(page.getByRole('button', { name: '● Record Clip' })).toBeVisible();
     await expect(page.getByText('Vaporwave FX Rack')).toHaveCount(0);
     await page.getByRole('button', { name: 'Pulse: Off' }).click();
     await expect(page.getByRole('button', { name: 'Pulse: On' })).toBeVisible();
@@ -71,6 +72,9 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-jam.png`, fullPage: true });
     await page.getByRole('button', { name: /Stop Jam/ }).click();
+    await page.getByRole('button', { name: /Save to My Loop/ }).click();
+    await expect(page.getByRole('button', { name: /★ My Custom Loop \(1\/4\)/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear Custom' }).click();
     await page.getByRole('button', { name: /Sad & Emotional/ }).click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
@@ -83,6 +87,9 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByRole('button', { name: 'Part 1' })).toBeVisible();
     await page.getByRole('button', { name: 'Part 1' }).click();
     await expect(page.getByRole('button', { name: 'Part 1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /Build Speed Automatically/ })).toBeVisible();
+    await page.getByRole('button', { name: /Build Speed Automatically/ }).click();
+    await expect(page.getByRole('button', { name: /✓ Building Speed/ })).toBeVisible();
     await page.getByRole('button', { name: 'Full Song' }).click();
     await page.getByRole('button', { name: 'Both Hands (Easy Bass)' }).click();
     await expect(page.getByText('Left Hand (Blue bars)')).toBeVisible();
@@ -90,12 +97,18 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-songs.png`, fullPage: true });
 
-    // Simple Mode: Step-by-Step beginner lessons view
+    // Simple Mode: Step-by-Step beginner lessons view + Echo the Tune Ear Game
     await page.getByRole('tab', { name: 'Step-by-Step' }).click();
     await expect(page.getByRole('button', { name: /Beginner Path/ })).toBeVisible();
     await expect(page.getByRole('button', { name: '▶ Hear Example' })).toBeVisible();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-lessons.png`, fullPage: true });
+    await page.getByRole('button', { name: /Echo the Tune/ }).click();
+    await expect(page.getByRole('heading', { name: 'Echo the Tune (By Ear)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '▶ Play Tune' })).toBeVisible();
+    await page.getByRole('button', { name: /Peek Hint/ }).click();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-echo.png`, fullPage: true });
 
     // Simple Mode: Connect Keyboard & Settings modal (3-step FM-1 setup check)
     await page.getByRole('button', { name: 'Settings', exact: true }).click();

@@ -3,7 +3,10 @@ import { pianoEngine } from '../audio/pianoEngine';
 import {
   BEGINNER_SONG_LOOPS,
   JAM_SPEEDS,
+  deriveSafeScaleForLoop,
   evaluateBeginnerAttempt,
+  type BeginnerSongLoop,
+  type BeginnerSongLoopChord,
   type JamSpeedId,
   type SafeJamGuide,
 } from '../music/beginnerCoach';
@@ -35,6 +38,8 @@ interface ChordExplorerProps {
   simpleMode?: boolean;
   onSwitchToFullStudio?: () => void;
   onSafeJamGuide?: (guide: SafeJamGuide | null) => void;
+  customEasyLoop?: readonly BeginnerSongLoopChord[];
+  onChangeCustomEasyLoop?: (chords: BeginnerSongLoopChord[]) => void;
   onAddToDeck: (rootPc: number, qualityId: ChordQualityId) => void;
   onSelectRoot: (pc: number) => void;
   onSelectQuality: (q: ChordQualityId) => void;
@@ -97,6 +102,8 @@ export function ChordExplorer({
   simpleMode = false,
   onSwitchToFullStudio,
   onSafeJamGuide,
+  customEasyLoop = [],
+  onChangeCustomEasyLoop,
   onAddToDeck,
   onSelectRoot,
   onSelectQuality,
@@ -153,8 +160,21 @@ export function ChordExplorer({
   }, [isMatched, onAnnounce, voicing.fullName]);
 
   const midiList = voicing.notes.map((n) => n.midi);
+  const allBeginnerLoops = useMemo<readonly BeginnerSongLoop[]>(() => {
+    if (customEasyLoop.length === 0) return BEGINNER_SONG_LOOPS;
+    const safe = deriveSafeScaleForLoop(customEasyLoop);
+    const customDef: BeginnerSongLoop = {
+      id: 'custom-user-loop',
+      name: `★ My Custom Loop (${customEasyLoop.length}/4)`,
+      vibe: 'Your personal saved chords — jam or play along!',
+      homePc: safe.homePc,
+      safeScalePcs: safe.safeScalePcs,
+      chords: customEasyLoop,
+    };
+    return [...BEGINNER_SONG_LOOPS, customDef];
+  }, [customEasyLoop]);
   const activeLoop =
-    BEGINNER_SONG_LOOPS.find((l) => l.id === activeLoopId) ?? BEGINNER_SONG_LOOPS[0];
+    allBeginnerLoops.find((l) => l.id === activeLoopId) ?? allBeginnerLoops[0];
   const activeJamSpeed =
     JAM_SPEEDS.find((s) => s.id === jamSpeedId) ?? JAM_SPEEDS[1];
 
@@ -263,7 +283,7 @@ export function ChordExplorer({
   ]);
 
   const loadLoopChord = (loopId: string, idx: number) => {
-    const loop = BEGINNER_SONG_LOOPS.find((l) => l.id === loopId) ?? BEGINNER_SONG_LOOPS[0];
+    const loop = allBeginnerLoops.find((l) => l.id === loopId) ?? allBeginnerLoops[0];
     const ch = loop.chords[idx] ?? loop.chords[0];
     setActiveLoopId(loop.id);
     setLoopStepIdx(idx);
@@ -464,6 +484,30 @@ export function ChordExplorer({
               >
                 {practiceMatch ? 'Testing: On' : 'Test Myself'}
               </button>
+              {onChangeCustomEasyLoop && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    const entry: BeginnerSongLoopChord = {
+                      rootPc,
+                      qualityId,
+                      label: voicing.fullName,
+                      mood: activeMood ? activeMood.title.split(' ')[0] : 'Custom',
+                    };
+                    const next =
+                      customEasyLoop.length < 4
+                        ? [...customEasyLoop, entry]
+                        : [...customEasyLoop.slice(0, 3), entry];
+                    onChangeCustomEasyLoop(next);
+                    setActiveLoopId('custom-user-loop');
+                    setLoopStepIdx(next.length - 1);
+                    onAnnounce(`Added ${voicing.fullName} to My Custom Loop`);
+                  }}
+                >
+                  ★ Save to My Loop ({customEasyLoop.length}/4)
+                </button>
+              )}
             </div>
 
             {(practiceMatch || loopJamActive) && (
@@ -583,7 +627,7 @@ export function ChordExplorer({
           )}
 
           <div className="chip-group" role="group" aria-label="4-chord song style">
-            {BEGINNER_SONG_LOOPS.map((loop) => (
+            {allBeginnerLoops.map((loop) => (
               <button
                 key={loop.id}
                 type="button"
@@ -594,6 +638,21 @@ export function ChordExplorer({
                 {loop.name}
               </button>
             ))}
+            {activeLoop.id === 'custom-user-loop' && onChangeCustomEasyLoop && (
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => {
+                  setSafeJamRunning(false);
+                  setLoopJamActive(false);
+                  onChangeCustomEasyLoop([]);
+                  setActiveLoopId(BEGINNER_SONG_LOOPS[0].id);
+                  setLoopStepIdx(0);
+                }}
+              >
+                Clear Custom
+              </button>
+            )}
           </div>
 
           <div className="instant-jam-steps">

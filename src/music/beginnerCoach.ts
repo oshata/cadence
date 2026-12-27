@@ -318,3 +318,49 @@ export function getNextSuggestion<T extends { id: string }>(
   if (idx < 0) return items[0] ?? null;
   return items[(idx + 1) % items.length] ?? null;
 }
+
+/**
+ * Generates a musical beginner "Echo the Tune" melody on home white keys
+ * (C4–G4 for levels 1–2, C4–A4 for level 3+).
+ */
+export function generateEchoTune(level: number, rng: () => number = Math.random): number[] {
+  const safeLevel = Math.max(1, Math.min(5, Math.round(level)));
+  const pool = safeLevel <= 2 ? [60, 62, 64, 65, 67] : [60, 62, 64, 65, 67, 69];
+  const length = safeLevel === 1 ? 3 : safeLevel === 2 ? 4 : 5;
+  const result: number[] = [];
+  let idx = safeLevel === 1 ? 0 : Math.floor(rng() * Math.min(3, pool.length));
+  result.push(pool[idx]);
+
+  for (let i = 1; i < length; i++) {
+    // Prefer gentle musical steps (-2..+2 indices) without repeating the same note twice in a row
+    const candidates: number[] = [];
+    for (let j = 0; j < pool.length; j++) {
+      if (j !== idx && Math.abs(j - idx) <= 2) {
+        candidates.push(j);
+      }
+    }
+    const pick = candidates[Math.floor(rng() * candidates.length)] ?? (idx + 1) % pool.length;
+    idx = pick;
+    result.push(pool[idx]);
+  }
+  return result;
+}
+
+/**
+ * Derives a safe 5-note pentatonic scale for a user's custom 4-chord loop
+ * based on its first chord (major pentatonic for major/maj7/sus4, minor pentatonic for minor).
+ */
+export function deriveSafeScaleForLoop(
+  chords: readonly BeginnerSongLoopChord[],
+): { homePc: number; safeScalePcs: number[] } {
+  const first = chords[0];
+  if (!first) {
+    return { homePc: 0, safeScalePcs: [0, 2, 4, 7, 9] };
+  }
+  const root = normalizePc(first.rootPc);
+  const intervals = first.qualityId === 'minor' ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9];
+  return {
+    homePc: root,
+    safeScalePcs: intervals.map((st) => normalizePc(root + st)),
+  };
+}

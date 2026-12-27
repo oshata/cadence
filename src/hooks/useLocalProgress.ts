@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PianoPreset } from '../audio/pianoEngine';
+import type { BeginnerSongLoopChord } from '../music/beginnerCoach';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
 import type { ProgressionDef } from '../music/progressions';
 import type { SongDef } from '../music/songs';
@@ -54,6 +55,7 @@ export interface PersistedState {
   srsDeck: SrsCard[];
   dailyLog: DailyPracticeLog;
   practiceSecondsByDate: Record<string, number>;
+  customEasyLoop: BeginnerSongLoopChord[];
 }
 
 const STORAGE_KEY = 'cadence:progress:v1';
@@ -85,6 +87,7 @@ function createDefaultState(): PersistedState {
     srsDeck: createDefaultSrsDeck(),
     dailyLog: {},
     practiceSecondsByDate: {},
+    customEasyLoop: [],
   };
 }
 
@@ -200,6 +203,18 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
               ),
             )
           : {},
+      customEasyLoop: Array.isArray(parsed.customEasyLoop)
+        ? parsed.customEasyLoop
+            .filter(
+              (c): c is BeginnerSongLoopChord =>
+                Boolean(c) &&
+                typeof c.rootPc === 'number' &&
+                typeof c.qualityId === 'string' &&
+                typeof c.label === 'string' &&
+                typeof c.mood === 'string',
+            )
+            .slice(0, 4)
+        : [],
     };
   } catch {
     return defaults;

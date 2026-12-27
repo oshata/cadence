@@ -1389,6 +1389,8 @@ export function App() {
               simpleMode={isSimpleMode}
               onSwitchToFullStudio={() => handleSetUiMode('studio')}
               onSafeJamGuide={setSafeJamGuide}
+              customEasyLoop={progress.customEasyLoop}
+              onChangeCustomEasyLoop={(chords) => updatePreference('customEasyLoop', chords)}
               onAddToDeck={addCardToDeck}
               onSelectRoot={setChordRootPc}
               onSelectQuality={handleSelectChordQuality}
@@ -1641,6 +1643,7 @@ export function App() {
           {activeTab === 'lessons' && (
             <LessonsAndScales
               activeNotes={activeNotes}
+              lastPressedMidi={lastPressedMidi}
               lastNoteEvent={lastNoteEvent}
               completedLessonIds={progress.completedLessonIds}
               srsDeck={progress.srsDeck}

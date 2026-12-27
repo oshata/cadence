@@ -1099,6 +1099,158 @@ export const SONGS: readonly SongDef[] = [
       { midi: 60, startBeat: 28, durationBeats: 3.6, hand: 'rh' },
     ],
   },
+  {
+    id: 'moonlight-castle-nocturne',
+    title: 'Moonlight Castle Nocturne',
+    composer: 'Original Gothic RPG Etude',
+    keyLabel: 'A Minor',
+    level: 'Beginner',
+    bpm: 92,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: [
+      // Bar 1: Am
+      { midi: 57, startBeat: 0, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 69, startBeat: 0, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 1, durationBeats: 0.9, hand: 'rh' },
+      { midi: 76, startBeat: 2, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 3, durationBeats: 0.9, hand: 'rh' },
+      // Bar 2: F
+      { midi: 53, startBeat: 4, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 69, startBeat: 4, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 77, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+      // Bar 3: Dm
+      { midi: 50, startBeat: 8, durationBeats: 3.8, hand: 'lh', label: 'Dm' },
+      { midi: 74, startBeat: 8, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 9, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 10, durationBeats: 0.9, hand: 'rh' },
+      { midi: 65, startBeat: 11, durationBeats: 0.9, hand: 'rh' },
+      // Bar 4: E
+      { midi: 52, startBeat: 12, durationBeats: 3.8, hand: 'lh', label: 'E' },
+      { midi: 64, startBeat: 12, durationBeats: 0.9, hand: 'rh' },
+      { midi: 68, startBeat: 13, durationBeats: 0.9, hand: 'rh' },
+      { midi: 71, startBeat: 14, durationBeats: 1.9, hand: 'rh' },
+      // Bar 5: Am
+      { midi: 57, startBeat: 16, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 76, startBeat: 16, durationBeats: 1.4, hand: 'rh' },
+      { midi: 74, startBeat: 17.5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 18.5, durationBeats: 1.3, hand: 'rh' },
+      // Bar 6: G
+      { midi: 55, startBeat: 20, durationBeats: 3.8, hand: 'lh', label: 'G' },
+      { midi: 74, startBeat: 20, durationBeats: 1.4, hand: 'rh' },
+      { midi: 72, startBeat: 21.5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 71, startBeat: 22.5, durationBeats: 1.3, hand: 'rh' },
+      // Bar 7: F
+      { midi: 53, startBeat: 24, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 72, startBeat: 24, durationBeats: 1.4, hand: 'rh' },
+      { midi: 71, startBeat: 25.5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 26.5, durationBeats: 1.3, hand: 'rh' },
+      // Bar 8: Am resolve
+      { midi: 57, startBeat: 28, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 68, startBeat: 28, durationBeats: 1.4, hand: 'rh' },
+      { midi: 69, startBeat: 29.5, durationBeats: 2.3, hand: 'rh' },
+    ],
+  },
+  {
+    id: 'sakura-breeze-lullaby',
+    title: 'Sakura Breeze Lullaby',
+    composer: 'Original Pentatonic Ballad',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: 76,
+    beatsPerBar: 4,
+    category: 'classic',
+    totalBeats: 32,
+    notes: [
+      // Bar 1: F
+      { midi: 53, startBeat: 0, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 69, startBeat: 0, durationBeats: 1.8, hand: 'rh' },
+      { midi: 67, startBeat: 2, durationBeats: 0.9, hand: 'rh' },
+      { midi: 64, startBeat: 3, durationBeats: 0.9, hand: 'rh' },
+      // Bar 2: G
+      { midi: 55, startBeat: 4, durationBeats: 3.8, hand: 'lh', label: 'G' },
+      { midi: 62, startBeat: 4, durationBeats: 1.8, hand: 'rh' },
+      { midi: 64, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+      // Bar 3: Am
+      { midi: 57, startBeat: 8, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 69, startBeat: 8, durationBeats: 1.8, hand: 'rh' },
+      { midi: 72, startBeat: 10, durationBeats: 1.8, hand: 'rh' },
+      // Bar 4: C
+      { midi: 48, startBeat: 12, durationBeats: 3.8, hand: 'lh', label: 'C' },
+      { midi: 67, startBeat: 12, durationBeats: 3.6, hand: 'rh' },
+      // Bar 5: Dm
+      { midi: 50, startBeat: 16, durationBeats: 3.8, hand: 'lh', label: 'Dm' },
+      { midi: 69, startBeat: 16, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+      { midi: 74, startBeat: 18, durationBeats: 1.8, hand: 'rh' },
+      // Bar 6: Em
+      { midi: 52, startBeat: 20, durationBeats: 3.8, hand: 'lh', label: 'Em' },
+      { midi: 72, startBeat: 20, durationBeats: 1.4, hand: 'rh' },
+      { midi: 69, startBeat: 21.5, durationBeats: 1.4, hand: 'rh' },
+      { midi: 67, startBeat: 23, durationBeats: 0.9, hand: 'rh' },
+      // Bar 7: F
+      { midi: 53, startBeat: 24, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 64, startBeat: 24, durationBeats: 1.8, hand: 'rh' },
+      { midi: 62, startBeat: 26, durationBeats: 1.8, hand: 'rh' },
+      // Bar 8: C resolve
+      { midi: 48, startBeat: 28, durationBeats: 3.8, hand: 'lh', label: 'C' },
+      { midi: 60, startBeat: 28, durationBeats: 3.6, hand: 'rh' },
+    ],
+  },
+  {
+    id: 'sunset-highway-synth',
+    title: 'Sunset Highway Synth',
+    composer: 'Original Outrun Etude',
+    keyLabel: 'A Minor',
+    level: 'Beginner',
+    bpm: 108,
+    beatsPerBar: 4,
+    category: 'vaporwave',
+    totalBeats: 32,
+    notes: [
+      // Bar 1: Am
+      { midi: 57, startBeat: 0, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 69, startBeat: 0, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 1, durationBeats: 0.9, hand: 'rh' },
+      { midi: 76, startBeat: 2, durationBeats: 1.8, hand: 'rh' },
+      // Bar 2: F
+      { midi: 53, startBeat: 4, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 65, startBeat: 4, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 6, durationBeats: 1.8, hand: 'rh' },
+      // Bar 3: C
+      { midi: 48, startBeat: 8, durationBeats: 3.8, hand: 'lh', label: 'C' },
+      { midi: 67, startBeat: 8, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 9, durationBeats: 0.9, hand: 'rh' },
+      { midi: 76, startBeat: 10, durationBeats: 1.8, hand: 'rh' },
+      // Bar 4: G
+      { midi: 55, startBeat: 12, durationBeats: 3.8, hand: 'lh', label: 'G' },
+      { midi: 74, startBeat: 12, durationBeats: 1.8, hand: 'rh' },
+      { midi: 71, startBeat: 14, durationBeats: 1.8, hand: 'rh' },
+      // Bar 5: Am
+      { midi: 57, startBeat: 16, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 72, startBeat: 16, durationBeats: 0.9, hand: 'rh' },
+      { midi: 76, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+      { midi: 79, startBeat: 18, durationBeats: 1.8, hand: 'rh' },
+      // Bar 6: F
+      { midi: 53, startBeat: 20, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 77, startBeat: 20, durationBeats: 1.4, hand: 'rh' },
+      { midi: 76, startBeat: 21.5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 22.5, durationBeats: 1.3, hand: 'rh' },
+      // Bar 7: C
+      { midi: 48, startBeat: 24, durationBeats: 3.8, hand: 'lh', label: 'C' },
+      { midi: 74, startBeat: 24, durationBeats: 1.8, hand: 'rh' },
+      { midi: 72, startBeat: 26, durationBeats: 1.8, hand: 'rh' },
+      // Bar 8: G -> Am cadence
+      { midi: 55, startBeat: 28, durationBeats: 3.8, hand: 'lh', label: 'G' },
+      { midi: 71, startBeat: 28, durationBeats: 1.8, hand: 'rh' },
+      { midi: 69, startBeat: 30, durationBeats: 1.8, hand: 'rh' },
+    ],
+  },
 ];
 
 export type SongArrangementMode = 'full' | 'easy';
