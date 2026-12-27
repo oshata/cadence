@@ -1,41 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
-import { LESSONS, checkLessonStep, type LessonStep } from '../music/lessons';
+import {
+  LESSONS,
+  LESSON_TRACKS,
+  checkLessonStep,
+  getRecommendedStudyStep,
+  type LessonStep,
+  type LessonTrack,
+} from '../music/lessons';
 import { SCALES, buildScale, type BuiltScale, type DiatonicChord, type ScaleId } from '../music/scales';
-import { CHROMATIC_ROOTS, buildChordVoicing, formatMidiSimple } from '../music/theory';
+import type { SrsCard } from '../music/srs';
+import { CHROMATIC_ROOTS, buildChordVoicing, formatMidiSimple, type ChordQualityId } from '../music/theory';
 
 export type LearnSubView = 'lessons' | 'scales';
 
 interface LessonsAndScalesProps {
   activeNotes: ReadonlySet<number>;
   completedLessonIds: readonly string[];
+  srsDeck: readonly SrsCard[];
   onMarkLessonComplete: (lessonId: string) => void;
   onSubViewChange: (view: LearnSubView) => void;
   onHighlightLessonStep: (step: LessonStep | null, seqIndex: number) => void;
   onHighlightScale: (scale: BuiltScale | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
-  onJumpToChord: (rootPc: number, qualityId: DiatonicChord['qualityId']) => void;
+  onJumpToChord: (rootPc: number, qualityId: ChordQualityId) => void;
+  onJumpToFlashcards: () => void;
+  onInspectWeakChord: (rootPc: number, qualityId: ChordQualityId) => void;
   onAnnounce: (msg: string) => void;
 }
 
 export function LessonsAndScales({
   activeNotes,
   completedLessonIds,
+  srsDeck,
   onMarkLessonComplete,
   onSubViewChange,
   onHighlightLessonStep,
   onHighlightScale,
   onPlaybackNotesChange,
   onJumpToChord,
+  onJumpToFlashcards,
+  onInspectWeakChord,
   onAnnounce,
 }: LessonsAndScalesProps) {
   const [subView, setSubView] = useState<LearnSubView>('lessons');
+  const [trackFilter, setTrackFilter] = useState<'all' | LessonTrack>('all');
   const [lessonId, setLessonId] = useState(LESSONS[0].id);
   const [stepIndex, setStepIndex] = useState(0);
   const [seqIndex, setSeqIndex] = useState(0);
   const [stepCompletedBanner, setStepCompletedBanner] = useState<string | null>(null);
   const advancingRef = useRef(false);
   const advanceTimerRef = useRef<number | null>(null);
+
+  const [scaleRootPc, setScaleRootPc] = useState(0);
+  const [scaleId, setScaleId] = useState<ScaleId>('major');
 
   const clearAdvanceTimer = () => {
     if (advanceTimerRef.current !== null) {
@@ -50,12 +68,19 @@ export function LessonsAndScales({
     };
   }, []);
 
-  const [scaleRootPc, setScaleRootPc] = useState(0);
-  const [scaleId, setScaleId] = useState<ScaleId>('major');
-
   const currentLesson = LESSONS.find((l) => l.id === lessonId) ?? LESSONS[0];
   const currentStep = currentLesson.steps[stepIndex] ?? currentLesson.steps[0];
   const builtScale = useMemo(() => buildScale(scaleRootPc, scaleId, 4), [scaleRootPc, scaleId]);
+  const recommendation = useMemo(
+    () => getRecommendedStudyStep(completedLessonIds, srsDeck),
+    [completedLessonIds, srsDeck],
+  );
+
+  const visibleLessons = useMemo(
+    () =>
+      trackFilter === 'all' ? LESSONS : LESSONS.filter((l) => l.track === trackFilter),
+    [trackFilter],
+  );
 
   useEffect(() => {
     onSubViewChange(subView);
@@ -68,7 +93,6 @@ export function LessonsAndScales({
     }
   }, [builtScale, currentStep, onHighlightLessonStep, onHighlightScale, onSubViewChange, seqIndex, subView]);
 
-  // Evaluate lesson step in real time when notes are played
   useEffect(() => {
     if (subView !== 'lessons' || !currentStep || activeNotes.size === 0 || advancingRef.current) {
       return;
@@ -123,6 +147,56 @@ export function LessonsAndScales({
 
   return (
     <div className="section-stack">
+      {/* Adaptive Today's Study Plan Banner */}
+      <div className="study-plan-banner" aria-label="Today's study plan">
+        <div className="study-plan-copy">
+          <span className="field-label">Today&apos;s Study Plan</span>
+          <p style={{ fontSize: '0.9rem' }}>
+            {recommendation.nextLesson ? (
+              <>
+                Next up: <strong>{recommendation.nextLesson.title}</strong> ({recommendation.nextLesson.track})
+              </>
+            ) : (
+              <strong>You completed all 14 lessons! Keep sharpening your chord recall and improvisation.</strong>
+            )}
+          </p>
+        </div>
+        <div className="controls-row">
+          {recommendation.nextLesson && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setSubView('lessons');
+                setTrackFilter('all');
+                selectLesson(recommendation.nextLesson!.id);
+              }}
+            >
+              Start Lesson
+            </button>
+          )}
+          {recommendation.dueFlashcardCount > 0 && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onJumpToFlashcards}>
+              Review {recommendation.dueFlashcardCount} Due Cards
+            </button>
+          )}
+          {recommendation.weakestCard && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                onInspectWeakChord(
+                  recommendation.weakestCard!.rootPc,
+                  recommendation.weakestCard!.qualityId,
+                )
+              }
+            >
+              Focus: {recommendation.weakestCard.symbol}
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="controls-row" style={{ justifyContent: 'space-between' }}>
         <div className="sub-switcher" role="group" aria-label="Learning view">
           <button
@@ -155,7 +229,14 @@ export function LessonsAndScales({
             <div className="muted" style={{ fontSize: '0.75rem', marginBlockEnd: '0.2rem' }}>
               Progress: {completedCount} of {LESSONS.length} lessons ({pct}%)
             </div>
-            <div className="progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Lesson completion">
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Lesson completion"
+            >
               <div className="progress-fill" style={{ inlineSize: `${pct}%` }} />
             </div>
           </div>
@@ -163,108 +244,143 @@ export function LessonsAndScales({
       </div>
 
       {subView === 'lessons' ? (
-        <div className="explorer-grid">
-          <div className="lesson-list" role="group" aria-label="Guided lessons">
-            {LESSONS.map((lesson, idx) => {
-              const done = completedLessonIds.includes(lesson.id);
+        <div className="section-stack">
+          {/* Curriculum Track Filter */}
+          <div className="chip-group" role="group" aria-label="Curriculum track filter">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={trackFilter === 'all'}
+              onClick={() => setTrackFilter('all')}
+            >
+              All Tracks ({completedCount}/{LESSONS.length})
+            </button>
+            {LESSON_TRACKS.map((track) => {
+              const inTrack = LESSONS.filter((l) => l.track === track);
+              const doneInTrack = inTrack.filter((l) => completedLessonIds.includes(l.id)).length;
               return (
                 <button
-                  key={lesson.id}
+                  key={track}
                   type="button"
-                  className="lesson-item"
-                  aria-pressed={lesson.id === lessonId}
-                  onClick={() => selectLesson(lesson.id)}
+                  className="chip chip-secondary"
+                  aria-pressed={trackFilter === track}
+                  onClick={() => setTrackFilter(track)}
                 >
-                  <div>
-                    <div className="preset-name">
-                      {idx + 1}. {lesson.title}
-                    </div>
-                    <div className="muted" style={{ fontSize: '0.78rem' }}>
-                      {lesson.level} · {lesson.steps.length} steps
-                    </div>
-                  </div>
-                  <span className={`lesson-status-badge ${done ? 'is-complete' : ''}`}>
-                    {done ? '✓ Done' : 'Open'}
-                  </span>
+                  {track} ({doneInTrack}/{inTrack.length})
                 </button>
               );
             })}
           </div>
 
-          <aside className="info-card" aria-label="Current lesson step">
-            <div>
-              <span className="field-label">
-                Step {stepIndex + 1} of {currentLesson.steps.length} · {currentLesson.title}
-              </span>
-              <h2 className="chord-title-lg" style={{ fontSize: '1.45rem', marginBlockStart: '0.25rem' }}>
-                {currentStep.prompt}
-              </h2>
-            </div>
-
-            <p>{currentStep.instruction}</p>
-
-            <div className="meta-box">
-              <dl>
-                <dt>Tip</dt>
-                <dd style={{ fontWeight: 500 }}>{currentStep.tip}</dd>
-              </dl>
-            </div>
-
-            {currentStep.matchMode === 'sequence' && (
-              <div className="note-pills">
-                {currentStep.targetMidis.map((midi, i) => (
-                  <span
-                    key={midi}
-                    className={`note-pill ${i < seqIndex ? 'is-chord' : i === seqIndex ? 'is-root' : ''}`}
+          <div className="explorer-grid">
+            <div className="lesson-list lesson-list-scroll" role="group" aria-label="Guided lessons">
+              {visibleLessons.map((lesson) => {
+                const done = completedLessonIds.includes(lesson.id);
+                const globalIdx = LESSONS.findIndex((l) => l.id === lesson.id) + 1;
+                return (
+                  <button
+                    key={lesson.id}
+                    type="button"
+                    className="lesson-item"
+                    aria-pressed={lesson.id === lessonId}
+                    onClick={() => selectLesson(lesson.id)}
                   >
-                    {i < seqIndex ? '✓ ' : ''}
-                    {formatMidiSimple(midi).label}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {stepCompletedBanner && (
-              <div className="feedback-banner is-success">
-                <span aria-hidden="true">✓</span>
-                <span>{stepCompletedBanner}</span>
-              </div>
-            )}
-
-            <div className="controls-row">
-              <button type="button" className="btn btn-primary" onClick={hearStepExample}>
-                ▶ Hear Example
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={stepIndex === 0}
-                onClick={() => {
-                  clearAdvanceTimer();
-                  setStepIndex((i) => Math.max(0, i - 1));
-                  setSeqIndex(0);
-                  setStepCompletedBanner(null);
-                  advancingRef.current = false;
-                }}
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={stepIndex >= currentLesson.steps.length - 1}
-                onClick={() => {
-                  clearAdvanceTimer();
-                  setStepIndex((i) => Math.min(currentLesson.steps.length - 1, i + 1));
-                  setSeqIndex(0);
-                  setStepCompletedBanner(null);
-                  advancingRef.current = false;
-                }}
-              >
-                Next Step
-              </button>
+                    <div>
+                      <div className="preset-name">
+                        {globalIdx}. {lesson.title}
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.78rem' }}>
+                        {lesson.track} · {lesson.level} · {lesson.steps.length} steps
+                      </div>
+                    </div>
+                    <span className={`lesson-status-badge ${done ? 'is-complete' : ''}`}>
+                      {done ? '✓ Done' : 'Open'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </aside>
+
+            <aside className="info-card" aria-label="Current lesson step">
+              <div>
+                <span className="field-label">
+                  {currentLesson.track} · Step {stepIndex + 1} of {currentLesson.steps.length}
+                </span>
+                <h2 className="chord-title-lg" style={{ fontSize: '1.45rem', marginBlockStart: '0.25rem' }}>
+                  {currentStep.prompt}
+                </h2>
+              </div>
+
+              <p>{currentStep.instruction}</p>
+
+              <div className="meta-box">
+                <dl>
+                  <dt>Hand Tip</dt>
+                  <dd style={{ fontWeight: 500 }}>{currentStep.tip}</dd>
+                </dl>
+              </div>
+
+              <div className="why-box">
+                <span className="field-label">Why It Works</span>
+                <p style={{ fontSize: '0.88rem' }}>{currentStep.whyItWorks}</p>
+              </div>
+
+              {currentStep.matchMode === 'sequence' && (
+                <div className="note-pills">
+                  {currentStep.targetMidis.map((midi, i) => (
+                    <span
+                      key={midi}
+                      className={`note-pill ${i < seqIndex ? 'is-chord' : i === seqIndex ? 'is-root' : ''}`}
+                    >
+                      {i < seqIndex ? '✓ ' : ''}
+                      {formatMidiSimple(midi).label}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {stepCompletedBanner && (
+                <div className="feedback-banner is-success">
+                  <span aria-hidden="true">✓</span>
+                  <span>{stepCompletedBanner}</span>
+                </div>
+              )}
+
+              <div className="controls-row">
+                <button type="button" className="btn btn-primary" onClick={hearStepExample}>
+                  ▶ Hear Example
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={stepIndex === 0}
+                  onClick={() => {
+                    clearAdvanceTimer();
+                    setStepIndex((i) => Math.max(0, i - 1));
+                    setSeqIndex(0);
+                    setStepCompletedBanner(null);
+                    advancingRef.current = false;
+                  }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={stepIndex >= currentLesson.steps.length - 1}
+                  onClick={() => {
+                    clearAdvanceTimer();
+                    setStepIndex((i) => Math.min(currentLesson.steps.length - 1, i + 1));
+                    setSeqIndex(0);
+                    setStepCompletedBanner(null);
+                    advancingRef.current = false;
+                  }}
+                >
+                  Next Step
+                </button>
+              </div>
+            </aside>
+          </div>
         </div>
       ) : (
         <div className="explorer-grid">
@@ -305,9 +421,11 @@ export function LessonsAndScales({
 
             {builtScale.diatonicChords.length > 0 && (
               <div className="field-block">
-                <span className="field-label">Diatonic Chords in {builtScale.root.name} {builtScale.scale.name}</span>
+                <span className="field-label">
+                  Diatonic Chords in {builtScale.root.name} {builtScale.scale.name}
+                </span>
                 <div className="diatonic-grid">
-                  {builtScale.diatonicChords.map((dc) => (
+                  {builtScale.diatonicChords.map((dc: DiatonicChord) => (
                     <button
                       key={dc.degree}
                       type="button"

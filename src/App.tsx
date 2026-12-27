@@ -15,6 +15,7 @@ import { LiveHud } from './components/LiveHud';
 import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
 import { PracticeQuiz } from './components/PracticeQuiz';
 import { ProgressionStudio } from './components/ProgressionStudio';
+import type { LiveNoteEvent } from './components/PhraseLooper';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useKeyboardInput } from './hooks/useKeyboardInput';
 import { useLocalProgress, type LabelMode } from './hooks/useLocalProgress';
@@ -28,12 +29,12 @@ import type { ResolvedProgressionStep } from './music/progressions';
 import type { BuiltScale } from './music/scales';
 import { SONGS, type HandFilter } from './music/songs';
 import {
-  buildChordVoicing,
   formatMidiSimple,
   normalizePc,
   type ChordQualityId,
   type SpelledNote,
 } from './music/theory';
+import { buildStyledVoicing, type VoicingStyleId } from './music/voicings';
 
 type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz' | 'fm1';
 type NoteSource = 'pointer' | 'computer' | 'midi' | 'playback';
@@ -76,6 +77,7 @@ export function App() {
   const [chordRootPc, setChordRootPc] = useState(0);
   const [chordQualityId, setChordQualityId] = useState<ChordQualityId>('major');
   const [chordInversion, setChordInversion] = useState(0);
+  const [chordVoicingStyle, setChordVoicingStyle] = useState<VoicingStyleId>('close');
   const [progressionKeyPc, setProgressionKeyPc] = useState(0);
 
   // Secondary tab highlights
@@ -125,7 +127,9 @@ export function App() {
   });
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const [lastPressedMidi, setLastPressedMidi] = useState<{ midi: number; seq: number } | null>(null);
+  const [lastNoteEvent, setLastNoteEvent] = useState<LiveNoteEvent | null>(null);
   const pressSeqRef = useRef(0);
+  const noteEventSeqRef = useRef(0);
   const autoOctaveFollowRef = useRef(progress.autoOctaveFollow);
   const layoutModeRef = useRef(layoutMode);
   autoOctaveFollowRef.current = progress.autoOctaveFollow;
@@ -179,6 +183,8 @@ export function App() {
         pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
         pressSeqRef.current += 1;
         setLastPressedMidi({ midi, seq: pressSeqRef.current });
+        noteEventSeqRef.current += 1;
+        setLastNoteEvent({ midi, type: 'on', velocity, seq: noteEventSeqRef.current });
       }
       sourcesRef.current[source].add(midi);
       rebuildActiveNotes();
@@ -190,6 +196,8 @@ export function App() {
     (midi: number, source: NoteSource) => {
       if (source !== 'playback') {
         pianoEngine.noteOff(midi, { fromExternalMidi: source === 'midi' });
+        noteEventSeqRef.current += 1;
+        setLastNoteEvent({ midi, type: 'off', velocity: 0, seq: noteEventSeqRef.current });
       }
       sourcesRef.current[source].delete(midi);
       rebuildActiveNotes();
@@ -238,12 +246,12 @@ export function App() {
 
   const chordVoicing = useMemo(
     () =>
-      buildChordVoicing(chordRootPc, chordQualityId, {
+      buildStyledVoicing(chordRootPc, chordQualityId, chordVoicingStyle, {
         inversion: chordInversion,
         baseOctave: 4,
         maxMidi: startMidi + getLayoutSpan(layoutMode),
       }),
-    [chordInversion, chordQualityId, chordRootPc, layoutMode, startMidi],
+    [chordInversion, chordQualityId, chordRootPc, chordVoicingStyle, layoutMode, startMidi],
   );
 
   const handleSelectChordQuality = useCallback((q: ChordQualityId) => {
@@ -539,6 +547,7 @@ export function App() {
               rootPc={chordRootPc}
               qualityId={chordQualityId}
               inversion={chordInversion}
+              voicingStyle={chordVoicingStyle}
               voicing={chordVoicing}
               activeNotes={activeNotes}
               isInDeck={progress.srsDeck.some((c) => c.id === `${chordRootPc}-${chordQualityId}`)}
@@ -546,6 +555,7 @@ export function App() {
               onSelectRoot={setChordRootPc}
               onSelectQuality={handleSelectChordQuality}
               onSelectInversion={setChordInversion}
+              onSelectVoicingStyle={setChordVoicingStyle}
               onPlayChord={(midis) => pianoEngine.playChord(midis, 1150, 24, setPlaybackNotes)}
               onArpeggiate={(midis) => pianoEngine.playArpeggio(midis, 190, 520, setPlaybackNotes)}
               onAnnounce={announce}
@@ -555,6 +565,7 @@ export function App() {
           {activeTab === 'progressions' && (
             <ProgressionStudio
               activeNotes={activeNotes}
+              lastNoteEvent={lastNoteEvent}
               initialKeyRootPc={progressionKeyPc}
               customProgressions={progress.customProgressions}
               metronomeEnabled={progress.metronomeEnabled}
@@ -563,6 +574,19 @@ export function App() {
               }
               onSaveCustomProgression={saveCustomProgression}
               onDeleteCustomProgression={deleteCustomProgression}
+              onPracticeLoopAsSong={(song) => {
+                addImportedSong(song);
+                setSongSession((prev) => ({
+                  ...prev,
+                  songId: song.id,
+                  isPlaying: false,
+                  finished: false,
+                  currentBeat: 0,
+                  matchedCount: 0,
+                }));
+                setSongRestartToken((t) => t + 1);
+                setActiveTab('songs');
+              }}
               onHighlightStep={handleHighlightProgStep}
               onPlaybackNotesChange={setPlaybackNotes}
               onAnnounce={announce}
@@ -663,6 +687,7 @@ export function App() {
             <LessonsAndScales
               activeNotes={activeNotes}
               completedLessonIds={progress.completedLessonIds}
+              srsDeck={progress.srsDeck}
               onMarkLessonComplete={markLessonComplete}
               onSubViewChange={setLearnSubView}
               onHighlightLessonStep={handleHighlightLessonStep}
@@ -672,6 +697,18 @@ export function App() {
                 setChordRootPc(r);
                 setChordQualityId(q);
                 setChordInversion(0);
+              }}
+              onJumpToFlashcards={() => {
+                handleStopSound();
+                setActiveTab('quiz');
+              }}
+              onInspectWeakChord={(r, q) => {
+                handleStopSound();
+                setChordRootPc(r);
+                setChordQualityId(q);
+                setChordInversion(0);
+                setChordVoicingStyle('shell');
+                setActiveTab('chords');
               }}
               onAnnounce={announce}
             />

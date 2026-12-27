@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
+import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
 import {
   PROGRESSIONS,
   createCustomProgressionStep,
@@ -8,16 +9,19 @@ import {
   type ProgressionStepDef,
   type ResolvedProgressionStep,
 } from '../music/progressions';
+import type { SongDef } from '../music/songs';
 import { CHROMATIC_ROOTS, type ChordQualityId, normalizePc } from '../music/theory';
 
 interface ProgressionStudioProps {
   activeNotes: ReadonlySet<number>;
+  lastNoteEvent: LiveNoteEvent | null;
   initialKeyRootPc: number;
   customProgressions: readonly ProgressionDef[];
   metronomeEnabled: boolean;
   onToggleMetronome: () => void;
   onSaveCustomProgression: (prog: ProgressionDef) => void;
   onDeleteCustomProgression: (id: string) => void;
+  onPracticeLoopAsSong: (song: SongDef) => void;
   onHighlightStep: (step: ResolvedProgressionStep | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
   onAnnounce: (msg: string) => void;
@@ -52,17 +56,19 @@ const BUILDER_QUALITIES: { id: ChordQualityId; label: string }[] = [
 
 export function ProgressionStudio({
   activeNotes,
+  lastNoteEvent,
   initialKeyRootPc,
   customProgressions,
   metronomeEnabled,
   onToggleMetronome,
   onSaveCustomProgression,
   onDeleteCustomProgression,
+  onPracticeLoopAsSong,
   onHighlightStep,
   onPlaybackNotesChange,
   onAnnounce,
 }: ProgressionStudioProps) {
-  const [subView, setSubView] = useState<'presets' | 'builder'>('presets');
+  const [subView, setSubView] = useState<'presets' | 'builder' | 'looper'>('presets');
   const [progressionId, setProgressionId] = useState(PROGRESSIONS[0].id);
   const [keyRootPc, setKeyRootPc] = useState(initialKeyRootPc);
   const [voiceLed, setVoiceLed] = useState(true);
@@ -372,6 +378,17 @@ export function ProgressionStudio({
           >
             Custom Builder
           </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={subView === 'looper'}
+            onClick={() => {
+              stopLoop();
+              setSubView('looper');
+            }}
+          >
+            Phrase Looper
+          </button>
         </div>
 
         <div className="metro-strip" aria-label="Metronome beat indicator">
@@ -404,6 +421,18 @@ export function ProgressionStudio({
         </div>
       </div>
 
+      {subView === 'looper' ? (
+        <PhraseLooper
+          bpm={bpm}
+          metronomeEnabled={metronomeEnabled}
+          onToggleMetronome={onToggleMetronome}
+          lastNoteEvent={lastNoteEvent}
+          onPlaybackNotesChange={onPlaybackNotesChange}
+          onPracticeAsSong={onPracticeLoopAsSong}
+          onAnnounce={onAnnounce}
+        />
+      ) : (
+        <>
       <div className="explorer-grid">
         <div className="section-stack">
           {subView === 'presets' ? (
@@ -683,6 +712,8 @@ export function ProgressionStudio({
           })}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

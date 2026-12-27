@@ -331,3 +331,102 @@ export const STARTER_DX7_PATCHES: readonly Dx7Voice[] = [
     { rates: [99, 56, 40, 68], levels: [99, 72, 20, 0], ol: 99, fc: 0, ff: 50 },
   ]),
 ];
+
+const DX7_CARRIERS: Readonly<Record<number, number[]>> = {
+  1: [1, 3], 2: [1, 3], 3: [1, 4], 4: [1, 4], 5: [1, 3, 5], 6: [1, 3, 5],
+  7: [1, 3], 8: [1, 3], 9: [1, 3], 10: [1, 4], 11: [1, 4], 12: [1, 3],
+  13: [1, 3], 14: [1, 3], 15: [1, 3], 16: [1], 17: [1], 18: [1],
+  19: [1, 4, 5], 20: [1, 2, 4], 21: [1, 2, 4, 5], 22: [1, 3, 4, 5],
+  23: [1, 2, 4, 5], 24: [1, 2, 3, 4, 5], 25: [1, 2, 3, 4, 5], 26: [1, 2, 4],
+  27: [1, 2, 4], 28: [1, 3, 6], 29: [1, 2, 3, 5], 30: [1, 2, 3, 5],
+  31: [1, 2, 3, 4, 5], 32: [1, 2, 3, 4, 5, 6],
+};
+
+export function getDx7AlgorithmInfo(alg1To32: number): { carriers: number[]; summary: string } {
+  const clamped = Math.max(1, Math.min(32, Math.round(alg1To32)));
+  const carriers = DX7_CARRIERS[clamped] ?? [1];
+  const label = carriers.map((c) => `OP${c}`).join(', ');
+  const summary =
+    clamped === 32
+      ? 'Additive organ mode — all 6 operators sound independently.'
+      : clamped === 5 || clamped === 6
+        ? 'Classic E.Piano layout — 3 parallel modulator→carrier pairs.'
+        : clamped === 16 || clamped === 17 || clamped === 18
+          ? 'Single carrier shaped by multiple parallel modulators (great for punchy bass/leads).'
+          : `${carriers.length} carrier${carriers.length === 1 ? '' : 's'} outputting audio.`;
+  return { carriers, summary: `Carriers: ${label}. ${summary}` };
+}
+
+export interface Dx7OperatorParams {
+  r1: number;
+  r2: number;
+  r3: number;
+  r4: number;
+  l1: number;
+  l2: number;
+  l3: number;
+  l4: number;
+  ol: number;
+  fc: number;
+  ff: number;
+  kvs: number;
+  det: number;
+}
+
+export function readDx7Operator(unpacked155: Uint8Array, opIndexZeroBased: number): Dx7OperatorParams {
+  const off = Math.max(0, Math.min(5, opIndexZeroBased)) * 21;
+  return {
+    r1: unpacked155[off + 0],
+    r2: unpacked155[off + 1],
+    r3: unpacked155[off + 2],
+    r4: unpacked155[off + 3],
+    l1: unpacked155[off + 4],
+    l2: unpacked155[off + 5],
+    l3: unpacked155[off + 6],
+    l4: unpacked155[off + 7],
+    ol: unpacked155[off + 16],
+    fc: unpacked155[off + 18],
+    ff: unpacked155[off + 19],
+    kvs: unpacked155[off + 15],
+    det: unpacked155[off + 20],
+  };
+}
+
+export function mutateDx7Voice(
+  voice: Dx7Voice,
+  patch: {
+    name?: string;
+    algorithm?: number;
+    feedback?: number;
+    operatorIndex?: number;
+    operatorPatch?: Partial<Pick<Dx7OperatorParams, 'r1' | 'r2' | 'r4' | 'ol' | 'fc' | 'kvs'>>;
+  },
+): Dx7Voice {
+  const u = new Uint8Array(voice.unpacked155);
+
+  if (patch.algorithm !== undefined) {
+    u[134] = Math.max(0, Math.min(31, Math.round(patch.algorithm) - 1)) & 0x1f;
+  }
+  if (patch.feedback !== undefined) {
+    u[135] = Math.max(0, Math.min(7, Math.round(patch.feedback))) & 0x07;
+  }
+  if (patch.name !== undefined) {
+    const padded = patch.name.toUpperCase().padEnd(10, ' ').slice(0, 10);
+    for (let i = 0; i < 10; i++) {
+      const code = padded.charCodeAt(i);
+      u[145 + i] = code >= 32 && code <= 126 ? code : 32;
+    }
+  }
+  if (patch.operatorIndex !== undefined && patch.operatorPatch) {
+    const off = Math.max(0, Math.min(5, patch.operatorIndex)) * 21;
+    const op = patch.operatorPatch;
+    if (op.r1 !== undefined) u[off + 0] = Math.max(0, Math.min(99, Math.round(op.r1)));
+    if (op.r2 !== undefined) u[off + 1] = Math.max(0, Math.min(99, Math.round(op.r2)));
+    if (op.r4 !== undefined) u[off + 3] = Math.max(0, Math.min(99, Math.round(op.r4)));
+    if (op.kvs !== undefined) u[off + 15] = Math.max(0, Math.min(7, Math.round(op.kvs)));
+    if (op.ol !== undefined) u[off + 16] = Math.max(0, Math.min(99, Math.round(op.ol)));
+    if (op.fc !== undefined) u[off + 18] = Math.max(0, Math.min(31, Math.round(op.fc)));
+  }
+
+  return makeVoiceFromUnpacked(voice.index, u);
+}

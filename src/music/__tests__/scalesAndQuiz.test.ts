@@ -53,8 +53,15 @@ describe('scales', () => {
 });
 
 describe('lessons', () => {
-  it('validates exact_midis, pitch_classes, and sequence steps', () => {
-    expect(LESSONS.length).toBe(7);
+  it('validates exact_midis, pitch_classes, sequence steps, and all 4 tracks', () => {
+    expect(LESSONS.length).toBe(14);
+    const tracks = new Set(LESSONS.map((l) => l.track));
+    expect(tracks.size).toBe(4);
+    for (const lesson of LESSONS) {
+      for (const step of lesson.steps) {
+        expect(step.whyItWorks.length).toBeGreaterThan(10);
+      }
+    }
 
     // exact_midis: Middle C (60)
     const exactStep = LESSONS[0].steps[0];

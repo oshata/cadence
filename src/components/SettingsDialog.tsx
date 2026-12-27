@@ -3,6 +3,7 @@ import type { BleMidiStatus, MidiOutTarget, MidiPortInfo, MidiStatus } from '../
 import type { ResolvedScheme, ThemePreference } from '../hooks/useTheme';
 import { KEYBOARD_BINDINGS } from '../hooks/useKeyboardInput';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
+import { useOfflineStatus } from '../swRegister';
 
 interface SettingsDialogProps {
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -70,6 +71,7 @@ export function SettingsDialog({
   onResetProgress,
 }: SettingsDialogProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const { online, swReady } = useOfflineStatus();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -375,11 +377,17 @@ export function SettingsDialog({
           </table>
         </section>
 
-        {/* Learning Progress */}
+        {/* Learning Progress & Offline Status */}
         <section className="dialog-section" aria-labelledby="progress-heading">
           <h2 id="progress-heading" className="field-label">
-            Local Learning Progress
+            Local Progress &amp; Offline Mode
           </h2>
+          <div className="controls-row">
+            <span className={`status-pill ${swReady ? 'is-connected' : ''}`}>
+              <span className="badge-dot" aria-hidden="true" />
+              {swReady ? 'Offline Ready (Cached)' : online ? 'Online' : 'Offline'}
+            </span>
+          </div>
           <p className="muted">
             {completedCount} lesson{completedCount === 1 ? '' : 's'} completed · {quizAnswered} quiz
             question{quizAnswered === 1 ? '' : 's'} answered. Stored only in this browser.

@@ -1,7 +1,10 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   STARTER_DX7_PATCHES,
+  getDx7AlgorithmInfo,
+  mutateDx7Voice,
   parseDx7Sysex,
+  readDx7Operator,
   type Dx7Voice,
   type ParsedDx7Sysex,
 } from '../audio/dx7Sysex';
@@ -47,18 +50,28 @@ export function Fm1PatchStudio({
   onSendProgramChange,
   onAnnounce,
 }: Fm1PatchStudioProps) {
+  const [subView, setSubView] = useState<'library' | 'editor'>('library');
   const [bankIndex, setBankIndex] = useState(0);
   const [programNumber, setProgramNumber] = useState(0);
   const [loadedSysex, setLoadedSysex] = useState<ParsedDx7Sysex | null>(null);
   const [loadedFileName, setLoadedFileName] = useState('');
+  const [editingVoice, setEditingVoice] = useState<Dx7Voice>(STARTER_DX7_PATCHES[0]);
+  const [autoSend, setAutoSend] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'success' | 'error'; text: string } | null>(null);
+  const sendDebounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sendDebounceRef.current !== null) window.clearTimeout(sendDebounceRef.current);
+    };
+  }, []);
 
   const handleEnableSysex = async () => {
     const ok = await onEnableSysex();
     if (ok) {
       setFeedback({
         kind: 'success',
-        text: 'USB MIDI SysEx enabled. Select your FM-1 Output port and send any patch or 32-voice bank.',
+        text: 'USB MIDI SysEx enabled. Select your FM-1 Output port and send patches or live edits.',
       });
       onAnnounce('USB MIDI SysEx enabled');
     } else {
@@ -100,6 +113,18 @@ export function Fm1PatchStudio({
     }
   };
 
+  const updateVoice = (next: Dx7Voice) => {
+    setEditingVoice(next);
+    if (!autoSend) return;
+    if (sendDebounceRef.current !== null) window.clearTimeout(sendDebounceRef.current);
+    sendDebounceRef.current = window.setTimeout(() => {
+      const res = onSendSysex(next.singleSysex163);
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error ?? 'Auto-send failed.' });
+      }
+    }, 140);
+  };
+
   const handleSendFullBank = () => {
     if (!loadedSysex?.rawBankSysex) return;
     const res = onSendSysex(loadedSysex.rawBankSysex);
@@ -123,11 +148,12 @@ export function Fm1PatchStudio({
       const parsed = parseDx7Sysex(new Uint8Array(buf));
       setLoadedSysex(parsed);
       setLoadedFileName(file.name);
+      setEditingVoice(parsed.voices[0]);
       setFeedback({
         kind: 'success',
         text:
           parsed.kind === 'bank'
-            ? `Loaded 32-voice DX7 bank from ${file.name}. Click any patch to audition or send the full bank.`
+            ? `Loaded 32-voice DX7 bank from ${file.name}. Click any patch to send or edit.`
             : `Loaded single DX7 voice "${parsed.voices[0].name}" from ${file.name}.`,
       });
       onAnnounce(`Loaded ${file.name}`);
@@ -139,99 +165,337 @@ export function Fm1PatchStudio({
     }
   };
 
+  const algInfo = getDx7AlgorithmInfo(editingVoice.algorithm);
+
   return (
     <div className="section-stack">
-      <div className="explorer-grid">
-        <div className="section-stack">
-          {/* Starter DX7 Keys Pack */}
-          <div className="field-block">
-            <span className="field-label">1. Starter DX7 Piano &amp; Keys Pack</span>
-            <div className="progression-presets">
-              {STARTER_DX7_PATCHES.map((voice) => (
-                <div key={voice.name} className="preset-card syx-card">
-                  <span className="preset-genre">Alg {voice.algorithm} · FB {voice.feedback}</span>
-                  <span className="preset-name">{voice.name}</span>
-                  <div className="controls-row" style={{ marginBlockStart: '0.35rem' }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleSendVoice(voice)}
-                    >
-                      Send
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() =>
-                        downloadSysexFile(
-                          voice.singleSysex163,
-                          `${voice.name.toLowerCase().replace(/\s+/g, '-')}.syx`,
-                        )
-                      }
-                    >
-                      .syx
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Load Custom .syx File */}
-          <div className="field-block">
-            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-              <span className="field-label">2. Load Any DX7 .syx File (163B voice or 4,104B bank)</span>
-              <label className="btn btn-secondary btn-sm">
-                Import .syx File
-                <input
-                  type="file"
-                  accept=".syx,.SYX"
-                  className="visually-hidden"
-                  onChange={(e) => void handleFileChange(e)}
-                />
-              </label>
-            </div>
-
-            {loadedSysex && (
-              <div className="info-card">
-                <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-                  <div>
-                    <strong>{loadedFileName}</strong>{' '}
-                    <span className="muted">
-                      ({loadedSysex.voices.length}{' '}
-                      {loadedSysex.voices.length === 1 ? 'voice' : 'voices'})
-                    </span>
-                  </div>
-                  {loadedSysex.kind === 'bank' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={handleSendFullBank}
-                    >
-                      Send Full 32-Voice Bank to FM-1
-                    </button>
-                  )}
-                </div>
-
-                <div className="syx-bank-grid">
-                  {loadedSysex.voices.map((v) => (
-                    <button
-                      key={`${v.index}-${v.name}`}
-                      type="button"
-                      className="diatonic-card"
-                      onClick={() => handleSendVoice(v)}
-                    >
-                      <span className="step-roman">
-                        #{v.index + 1} · A{v.algorithm}
-                      </span>
-                      <strong style={{ fontSize: '0.78rem' }}>{v.name}</strong>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+        <div className="sub-switcher" role="group" aria-label="FM-1 studio view">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={subView === 'library'}
+            onClick={() => setSubView('library')}
+          >
+            Patch Library
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={subView === 'editor'}
+            onClick={() => setSubView('editor')}
+          >
+            Live DX7 Editor ({editingVoice.name})
+          </button>
         </div>
+      </div>
+
+      <div className="explorer-grid">
+        {subView === 'library' ? (
+          <div className="section-stack">
+            <div className="field-block">
+              <span className="field-label">1. Starter DX7 Piano &amp; Keys Pack</span>
+              <div className="progression-presets">
+                {STARTER_DX7_PATCHES.map((voice) => (
+                  <div key={voice.name} className="preset-card syx-card">
+                    <span className="preset-genre">
+                      Alg {voice.algorithm} · FB {voice.feedback}
+                    </span>
+                    <span className="preset-name">{voice.name}</span>
+                    <div className="controls-row" style={{ marginBlockStart: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => handleSendVoice(voice)}
+                      >
+                        Send
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setEditingVoice(voice);
+                          setSubView('editor');
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          downloadSysexFile(
+                            voice.singleSysex163,
+                            `${voice.name.toLowerCase().replace(/\s+/g, '-')}.syx`,
+                          )
+                        }
+                      >
+                        .syx
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="field-block">
+              <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">2. Load Any DX7 .syx File (163B voice or 4,104B bank)</span>
+                <label className="btn btn-secondary btn-sm">
+                  Import .syx File
+                  <input
+                    type="file"
+                    accept=".syx,.SYX"
+                    className="visually-hidden"
+                    onChange={(e) => void handleFileChange(e)}
+                  />
+                </label>
+              </div>
+
+              {loadedSysex && (
+                <div className="info-card">
+                  <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <strong>{loadedFileName}</strong>{' '}
+                      <span className="muted">
+                        ({loadedSysex.voices.length}{' '}
+                        {loadedSysex.voices.length === 1 ? 'voice' : 'voices'})
+                      </span>
+                    </div>
+                    {loadedSysex.kind === 'bank' && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleSendFullBank}
+                      >
+                        Send Full 32-Voice Bank to FM-1
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="syx-bank-grid">
+                    {loadedSysex.voices.map((v) => (
+                      <button
+                        key={`${v.index}-${v.name}`}
+                        type="button"
+                        className="diatonic-card"
+                        onClick={() => {
+                          setEditingVoice(v);
+                          handleSendVoice(v);
+                        }}
+                      >
+                        <span className="step-roman">
+                          #{v.index + 1} · A{v.algorithm}
+                        </span>
+                        <strong style={{ fontSize: '0.78rem' }}>{v.name}</strong>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="section-stack">
+            <div className="info-card">
+              <div className="controls-row">
+                <label className="control-field" htmlFor="dx7-name">
+                  <span>Voice Name</span>
+                  <input
+                    id="dx7-name"
+                    type="text"
+                    className="text-input"
+                    style={{ maxInlineSize: '150px' }}
+                    maxLength={10}
+                    value={editingVoice.name}
+                    onChange={(e) => updateVoice(mutateDx7Voice(editingVoice, { name: e.target.value }))}
+                  />
+                </label>
+                <label className="control-field" htmlFor="dx7-alg">
+                  <span>Algorithm (1–32)</span>
+                  <input
+                    id="dx7-alg"
+                    type="range"
+                    min="1"
+                    max="32"
+                    value={editingVoice.algorithm}
+                    onChange={(e) =>
+                      updateVoice(mutateDx7Voice(editingVoice, { algorithm: Number(e.target.value) }))
+                    }
+                  />
+                  <strong>{editingVoice.algorithm}</strong>
+                </label>
+                <label className="control-field" htmlFor="dx7-fb">
+                  <span>Feedback (0–7)</span>
+                  <input
+                    id="dx7-fb"
+                    type="range"
+                    min="0"
+                    max="7"
+                    value={editingVoice.feedback}
+                    onChange={(e) =>
+                      updateVoice(mutateDx7Voice(editingVoice, { feedback: Number(e.target.value) }))
+                    }
+                  />
+                  <strong>{editingVoice.feedback}</strong>
+                </label>
+              </div>
+              <p className="muted" style={{ fontSize: '0.82rem' }}>
+                {algInfo.summary}
+              </p>
+              <div className="controls-row">
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={autoSend}
+                    onChange={(e) => setAutoSend(e.target.checked)}
+                  />
+                  <span>Live Auto-Send edits to FM-1 (USB SysEx)</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleSendVoice(editingVoice)}
+                >
+                  Push Edit to FM-1
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    downloadSysexFile(
+                      editingVoice.singleSysex163,
+                      `${editingVoice.name.toLowerCase().replace(/\s+/g, '-') || 'edited'}.syx`,
+                    )
+                  }
+                >
+                  Download .syx
+                </button>
+              </div>
+            </div>
+
+            {/* 6 Operators Grid (OP1 displayed first to OP6 -> index 5..0) */}
+            <div className="dx7-ops-grid">
+              {[5, 4, 3, 2, 1, 0].map((opIdx) => {
+                const opNum = 6 - opIdx;
+                const isCarrier = algInfo.carriers.includes(opNum);
+                const params = readDx7Operator(editingVoice.unpacked155, opIdx);
+                return (
+                  <div key={opIdx} className={`dx7-op-card ${isCarrier ? 'is-carrier' : ''}`}>
+                    <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                      <strong>OP{opNum}</strong>
+                      <span className="lesson-status-badge">
+                        {isCarrier ? 'Carrier' : 'Mod'}
+                      </span>
+                    </div>
+                    <label className="dx7-slider-row">
+                      <span>Level {params.ol}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="99"
+                        value={params.ol}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { ol: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="dx7-slider-row">
+                      <span>Ratio {params.fc}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="31"
+                        value={params.fc}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { fc: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="dx7-slider-row">
+                      <span>Attack {params.r1}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="99"
+                        value={params.r1}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { r1: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="dx7-slider-row">
+                      <span>Decay {params.r2}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="99"
+                        value={params.r2}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { r2: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="dx7-slider-row">
+                      <span>Release {params.r4}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="99"
+                        value={params.r4}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { r4: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="dx7-slider-row">
+                      <span>Vel Sens {params.kvs}</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="7"
+                        value={params.kvs}
+                        onChange={(e) =>
+                          updateVoice(
+                            mutateDx7Voice(editingVoice, {
+                              operatorIndex: opIdx,
+                              operatorPatch: { kvs: Number(e.target.value) },
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Right Console: USB SysEx Connection & Bank Switcher */}
         <aside className="info-card" aria-label="M-VAVE FM-1 SysEx controls">
@@ -240,8 +504,8 @@ export function Fm1PatchStudio({
               M-VAVE FM-1 Studio
             </h2>
             <p className="muted">
-              Switch hardware banks (A–D) live or send classic 6-operator DX7 <code>.syx</code>{' '}
-              patches straight to your FM-1 over USB-C.
+              Switch hardware banks (A–D) live or edit &amp; send 6-operator DX7{' '}
+              <code>.syx</code> patches straight to your FM-1 over USB-C.
             </p>
           </div>
 
@@ -325,8 +589,8 @@ export function Fm1PatchStudio({
           )}
 
           <p className="muted" style={{ fontSize: '0.78rem' }}>
-            Tip: Always use a direct <strong>USB-C data cable</strong> for full 32-voice bank dumps.
-            Back up your current banks first before overwriting A, B, C, or D.
+            Tip: Use a direct <strong>USB-C data cable</strong> for SysEx edits and bank dumps.
+            Carriers output sound; Modulators shape their timbre.
           </p>
         </aside>
       </div>
