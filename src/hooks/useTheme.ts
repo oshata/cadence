@@ -3,9 +3,28 @@ import { useCallback, useEffect, useState } from 'react';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedScheme = 'light' | 'dark';
 export type ThemeStyle = 'vaporwave' | 'studio';
+export type VaporwavePaletteId =
+  | 'neon-magenta'
+  | 'tokyo-indigo'
+  | 'crystal-chrono'
+  | 'sakura-lofi'
+  | 'cyber-mint';
+
+export const VAPORWAVE_PALETTES: readonly {
+  id: VaporwavePaletteId;
+  label: string;
+  swatch: string;
+}[] = [
+  { id: 'neon-magenta', label: 'Neon Magenta', swatch: '#ff5fd2' },
+  { id: 'tokyo-indigo', label: 'Tokyo Indigo', swatch: '#8b7dff' },
+  { id: 'crystal-chrono', label: 'Crystal Chrono', swatch: '#38d9ff' },
+  { id: 'sakura-lofi', label: 'Sakura Lo-Fi', swatch: '#ff8fb1' },
+  { id: 'cyber-mint', label: 'Cyber Mint', swatch: '#4df7b4' },
+];
 
 const STORAGE_KEY = 'cadence:color-scheme';
 const STYLE_KEY = 'cadence:theme-style';
+const PALETTE_KEY = 'cadence:accent-palette';
 
 function readStoredPreference(): ThemePreference {
   try {
@@ -27,6 +46,24 @@ function readStoredStyle(): ThemeStyle {
   return 'vaporwave';
 }
 
+function readStoredPalette(): VaporwavePaletteId {
+  try {
+    const val = localStorage.getItem(PALETTE_KEY);
+    if (
+      val === 'neon-magenta' ||
+      val === 'tokyo-indigo' ||
+      val === 'crystal-chrono' ||
+      val === 'sakura-lofi' ||
+      val === 'cyber-mint'
+    ) {
+      return val;
+    }
+  } catch {
+    // ignore
+  }
+  return 'neon-magenta';
+}
+
 function getSystemScheme(): ResolvedScheme {
   if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -45,9 +82,15 @@ function applyThemeStyle(style: ThemeStyle): void {
   document.documentElement.dataset.style = style;
 }
 
+function applyAccentPalette(palette: VaporwavePaletteId): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.palette = palette;
+}
+
 export function useTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
   const [themeStyle, setThemeStyleState] = useState<ThemeStyle>(readStoredStyle);
+  const [accentPalette, setAccentPaletteState] = useState<VaporwavePaletteId>(readStoredPalette);
   const [systemScheme, setSystemScheme] = useState<ResolvedScheme>(getSystemScheme);
 
   useEffect(() => {
@@ -57,6 +100,10 @@ export function useTheme() {
   useEffect(() => {
     applyThemeStyle(themeStyle);
   }, [themeStyle]);
+
+  useEffect(() => {
+    applyAccentPalette(accentPalette);
+  }, [accentPalette]);
 
   useEffect(() => {
     if (!window.matchMedia) return;
@@ -107,6 +154,16 @@ export function useTheme() {
     }
   }, []);
 
+  const setAccentPalette = useCallback((next: VaporwavePaletteId) => {
+    setAccentPaletteState(next);
+    applyAccentPalette(next);
+    try {
+      localStorage.setItem(PALETTE_KEY, next);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
+
   const resolvedScheme: ResolvedScheme = preference === 'system' ? systemScheme : preference;
 
   return {
@@ -114,7 +171,9 @@ export function useTheme() {
     resolvedScheme,
     systemScheme,
     themeStyle,
+    accentPalette,
     setPreference,
     setThemeStyle,
+    setAccentPalette,
   };
 }

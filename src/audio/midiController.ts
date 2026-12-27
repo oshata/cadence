@@ -16,6 +16,7 @@ interface MidiControllerCallbacks {
   onNoteOn: (midi: number, velocity: number) => void;
   onNoteOff: (midi: number) => void;
   onSustainChange: (down: boolean) => void;
+  onControlChange?: (cc: number, value: number) => void;
 }
 
 interface MinimalMIDIInput {
@@ -77,6 +78,8 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
       callbacksRef.current.onNoteOff(msg.data1);
     } else if (msg.command === 0xb0 && msg.data1 === 64) {
       callbacksRef.current.onSustainChange(msg.data2 >= 64);
+    } else if (msg.command === 0xb0) {
+      callbacksRef.current.onControlChange?.(msg.data1, msg.data2);
     }
   }, []);
 

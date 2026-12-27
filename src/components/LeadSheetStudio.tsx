@@ -10,6 +10,11 @@ import {
   LEAD_SHEET_TEMPLATES,
   parseLeadSheet,
 } from '../music/leadSheet';
+import {
+  SONGWRITING_MOODS,
+  generateProgressionByMood,
+  type SongwritingMoodId,
+} from '../music/progressionGenerator';
 import type { ResolvedProgressionStep } from '../music/progressions';
 import { buildShareUrl } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
@@ -52,6 +57,7 @@ export function LeadSheetStudio({
   const [transpose, setTranspose] = useState(0);
   const [voiceLed, setVoiceLed] = useState(true);
   const [patternId, setPatternId] = useState<CompingPatternId>('crystal-rpg');
+  const [inspireMood, setInspireMood] = useState<SongwritingMoodId>('vaporwave');
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -154,7 +160,42 @@ export function LeadSheetStudio({
       <div className="explorer-grid">
         <div className="section-stack">
           <div className="field-block">
-            <span className="field-label">1. Starter Chord Charts</span>
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="field-label">1. Starter Chord Charts or ✨ Inspire Me</span>
+              <div className="controls-row">
+                <label className="control-field" htmlFor="ls-mood-select">
+                  <span>Mood</span>
+                  <select
+                    id="ls-mood-select"
+                    value={inspireMood}
+                    onChange={(e) => setInspireMood(e.target.value as SongwritingMoodId)}
+                  >
+                    {SONGWRITING_MOODS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    stop();
+                    const gen = generateProgressionByMood(inspireMood, Math.floor(Math.random() * 12), 4);
+                    setTemplateId(`gen-${gen.mood.id}`);
+                    setChartText(gen.leadSheetText);
+                    setBeatsPerBar(gen.beatsPerBar);
+                    onBpmChange(gen.bpm);
+                    setTranspose(0);
+                    setActiveStepIdx(0);
+                    onAnnounce(`Generated ${gen.name} chord chart`);
+                  }}
+                >
+                  ✨ Generate Chart
+                </button>
+              </div>
+            </div>
             <div className="chip-group" role="group" aria-label="Lead sheet templates">
               {LEAD_SHEET_TEMPLATES.map((tpl) => (
                 <button
@@ -321,6 +362,13 @@ export function LeadSheetStudio({
                 }}
                 onCopied={() => onAnnounce('Copied Lead Sheet share link')}
               />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => window.print()}
+              >
+                Print / PDF
+              </button>
             </div>
           )}
         </aside>

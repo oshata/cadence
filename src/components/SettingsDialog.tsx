@@ -1,8 +1,17 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { MIDI_CC_MAPPINGS } from '../audio/midiCcMap';
 import type { BleMidiStatus, MidiOutTarget, MidiPortInfo, MidiStatus } from '../audio/midiController';
-import type { ResolvedScheme, ThemePreference, ThemeStyle } from '../hooks/useTheme';
+import {
+  VAPORWAVE_PALETTES,
+  type ResolvedScheme,
+  type ThemePreference,
+  type ThemeStyle,
+  type VaporwavePaletteId,
+} from '../hooks/useTheme';
 import { KEYBOARD_BINDINGS } from '../hooks/useKeyboardInput';
+import type { PracticeAchievement } from '../music/achievements';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
+import { QUICK_PROFILES, type QuickProfileId } from '../music/quickProfiles';
 import { useOfflineStatus } from '../swRegister';
 
 interface SettingsDialogProps {
@@ -10,8 +19,11 @@ interface SettingsDialogProps {
   themePreference: ThemePreference;
   systemScheme: ResolvedScheme;
   themeStyle: ThemeStyle;
+  accentPalette: VaporwavePaletteId;
   onThemeChange: (pref: ThemePreference) => void;
   onThemeStyleChange: (style: ThemeStyle) => void;
+  onAccentPaletteChange: (palette: VaporwavePaletteId) => void;
+  onApplyQuickProfile: (id: QuickProfileId) => void;
   keyboardLayout: KeyboardLayoutMode;
   onKeyboardLayoutChange: (mode: KeyboardLayoutMode) => void;
   autoOctaveFollow: boolean;
@@ -22,6 +34,9 @@ interface SettingsDialogProps {
   onAutoAdvanceChange: (val: boolean) => void;
   midiShortcutsEnabled: boolean;
   onMidiShortcutsEnabledChange: (val: boolean) => void;
+  midiCcFxEnabled: boolean;
+  onMidiCcFxEnabledChange: (val: boolean) => void;
+  lastMidiCc: { cc: number; value: number; targetLabel: string } | null;
   synthEnabled: boolean;
   onSynthEnabledChange: (val: boolean) => void;
   midiSupported: boolean;
@@ -43,6 +58,7 @@ interface SettingsDialogProps {
   onMidiOutTargetChange: (target: MidiOutTarget) => void;
   completedCount: number;
   quizAnswered: number;
+  achievements: readonly PracticeAchievement[];
   onResetProgress: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (jsonText: string) => { ok: boolean; message: string };
@@ -53,8 +69,11 @@ export function SettingsDialog({
   themePreference,
   systemScheme,
   themeStyle,
+  accentPalette,
   onThemeChange,
   onThemeStyleChange,
+  onAccentPaletteChange,
+  onApplyQuickProfile,
   keyboardLayout,
   onKeyboardLayoutChange,
   autoOctaveFollow,
@@ -65,6 +84,9 @@ export function SettingsDialog({
   onAutoAdvanceChange,
   midiShortcutsEnabled,
   onMidiShortcutsEnabledChange,
+  midiCcFxEnabled,
+  onMidiCcFxEnabledChange,
+  lastMidiCc,
   synthEnabled,
   onSynthEnabledChange,
   midiSupported,
@@ -86,6 +108,7 @@ export function SettingsDialog({
   onMidiOutTargetChange,
   completedCount,
   quizAnswered,
+  achievements,
   onResetProgress,
   onExportBackup,
   onRestoreBackup,
@@ -153,6 +176,38 @@ export function SettingsDialog({
       </div>
 
       <div className="dialog-body">
+        {/* 1-Click Quick-Start Studio Profiles */}
+        <section className="dialog-section" aria-labelledby="profiles-heading">
+          <h2 id="profiles-heading" className="field-label">
+            Quick-Start Studio Profiles (1-Click Setup)
+          </h2>
+          <div className="profiles-grid">
+            {QUICK_PROFILES.map((prof) => (
+              <div key={prof.id} className="sub-card">
+                <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                  <div>
+                    <span className="step-roman">{prof.badge}</span>
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{prof.name}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      onApplyQuickProfile(prof.id);
+                      dialogRef.current?.close();
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+                <p className="muted" style={{ fontSize: '0.75rem' }}>
+                  {prof.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* Theme Preference */}
         <section className="dialog-section" aria-labelledby="appearance-heading">
           <h2 id="appearance-heading" className="field-label">
@@ -212,6 +267,29 @@ export function SettingsDialog({
               <span>Classic Studio</span>
             </label>
           </div>
+          {themeStyle === 'vaporwave' && (
+            <div className="field-block" style={{ marginBlockStart: '0.25rem' }}>
+              <span className="field-label">Vaporwave Accent Palette</span>
+              <div className="palette-swatches" role="group" aria-label="Vaporwave accent palette">
+                {VAPORWAVE_PALETTES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="chip palette-chip"
+                    aria-pressed={accentPalette === p.id}
+                    onClick={() => onAccentPaletteChange(p.id)}
+                  >
+                    <span
+                      className="palette-dot"
+                      style={{ backgroundColor: p.swatch }}
+                      aria-hidden="true"
+                    />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Keyboard Layout & FM-1 Ergonomics */}
@@ -279,6 +357,21 @@ export function SettingsDialog({
               MIDI Hardware Shortcuts — double-tap Sustain pedal for Next/Restart; hold lowest 2 keys for Play/Pause
             </span>
           </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={midiCcFxEnabled}
+              onChange={(e) => onMidiCcFxEnabledChange(e.target.checked)}
+            />
+            <span>
+              Live MIDI CC → FX Rack ({MIDI_CC_MAPPINGS.map((m) => `CC${m.cc} ${m.label}`).join(' · ')})
+            </span>
+          </label>
+          {lastMidiCc && (
+            <span className="note-pill is-chord">
+              Last MIDI CC: CC{lastMidiCc.cc} ({lastMidiCc.value}) → {lastMidiCc.targetLabel}
+            </span>
+          )}
           <label className="checkbox-row">
             <input
               type="checkbox"
@@ -466,6 +559,24 @@ export function SettingsDialog({
             {completedCount} lesson{completedCount === 1 ? '' : 's'} completed · {quizAnswered} quiz
             question{quizAnswered === 1 ? '' : 's'} answered. Stored only in this browser.
           </p>
+          <div className="achievements-grid" aria-label="Practice milestones">
+            {achievements.map((ach) => (
+              <div
+                key={ach.id}
+                className={`achievement-badge ${ach.unlocked ? 'is-unlocked' : ''}`}
+              >
+                <span className="achievement-icon" aria-hidden="true">
+                  {ach.icon}
+                </span>
+                <div>
+                  <strong style={{ fontSize: '0.8rem', display: 'block' }}>{ach.title}</strong>
+                  <span className="muted" style={{ fontSize: '0.7rem' }}>
+                    {ach.unlocked ? 'Unlocked' : ach.progressText}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
           <div className="controls-row">
             <button type="button" className="btn btn-secondary btn-sm" onClick={onExportBackup}>
               Export Backup (.json)

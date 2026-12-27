@@ -42,8 +42,16 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Lead Sheets' }).click();
     await expect(page.getByText('Interactive Lead Sheet')).toBeVisible();
     await expect(page.getByRole('button', { name: /Practice Pattern in Songs/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Generate Chart/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print / PDF' })).toBeVisible();
+    await page.getByRole('button', { name: /Generate Chart/ }).click();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
+
+    // Verify Custom Builder has ✨ Inspire Me progression generator
+    await page.getByRole('button', { name: 'Custom Builder' }).click();
+    await expect(page.getByRole('button', { name: 'Generate Loop' })).toBeVisible();
+    await page.getByRole('button', { name: 'Generate Loop' }).click();
 
     // Verify Phrase Looper / MIDI Riff Composer with Edit Grid, title, Count-in & Share Riff button
     await page.getByRole('button', { name: 'Phrase Looper' }).click();
@@ -229,6 +237,14 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByLabel(/Rolled-chord grace window/)).toBeChecked();
     await expect(page.getByLabel(/Hands-free Auto-Advance/)).toBeChecked();
     await expect(page.getByLabel(/MIDI Hardware Shortcuts/)).toBeChecked();
+    await expect(page.getByLabel(/Live MIDI CC → FX Rack/)).toBeChecked();
+    await expect(page.getByText('Quick-Start Studio Profiles (1-Click Setup)')).toBeVisible();
+    await expect(page.getByLabel('Practice milestones')).toBeVisible();
+    // Test Vaporwave Accent Palette switch
+    await page.getByRole('button', { name: 'Crystal Chrono' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'crystal-chrono');
+    await page.getByRole('button', { name: 'Neon Magenta' }).click();
+    await page.screenshot({ path: `${QA_DIR}/desktop-settings-wave13.png`, fullPage: true });
     await expect(page.getByRole('button', { name: 'Export Backup (.json)' })).toBeVisible();
     await expect(page.getByText('Restore Backup (.json)')).toBeVisible();
     // Verify Settings has Vaporwave / Classic Studio style selector, Light & Dark modes, and 27-Key FM-1 mode

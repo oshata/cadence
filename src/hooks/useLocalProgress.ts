@@ -44,6 +44,7 @@ export interface PersistedState {
   chordPadsEnabled: boolean;
   autoAdvance: boolean;
   midiShortcutsEnabled: boolean;
+  midiCcFxEnabled: boolean;
   customProgressions: ProgressionDef[];
   importedSongs: SongDef[];
   favoriteSongIds: string[];
@@ -72,6 +73,7 @@ function createDefaultState(): PersistedState {
     chordPadsEnabled: false,
     autoAdvance: true,
     midiShortcutsEnabled: true,
+    midiCcFxEnabled: true,
     customProgressions: [],
     importedSongs: [],
     favoriteSongIds: [],
@@ -134,6 +136,8 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
         typeof parsed.autoAdvance === 'boolean' ? parsed.autoAdvance : true,
       midiShortcutsEnabled:
         typeof parsed.midiShortcutsEnabled === 'boolean' ? parsed.midiShortcutsEnabled : true,
+      midiCcFxEnabled:
+        typeof parsed.midiCcFxEnabled === 'boolean' ? parsed.midiCcFxEnabled : true,
       customProgressions: Array.isArray(parsed.customProgressions)
         ? parsed.customProgressions.filter(
             (p): p is ProgressionDef =>

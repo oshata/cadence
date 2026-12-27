@@ -17,6 +17,11 @@ import {
   type ProgressionStepDef,
   type ResolvedProgressionStep,
 } from '../music/progressions';
+import {
+  SONGWRITING_MOODS,
+  generateProgressionByMood,
+  type SongwritingMoodId,
+} from '../music/progressionGenerator';
 import { buildShareUrl } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
 import { CHROMATIC_ROOTS, type ChordQualityId, normalizePc } from '../music/theory';
@@ -117,6 +122,8 @@ export function ProgressionStudio({
   // Custom builder draft state
   const [draftName, setDraftName] = useState('My Custom Loop');
   const [draftMode, setDraftMode] = useState<'major' | 'minor'>('major');
+  const [inspireMood, setInspireMood] = useState<SongwritingMoodId>('vaporwave');
+  const [inspireBars, setInspireBars] = useState<4 | 8>(4);
   const [draftDegree, setDraftDegree] = useState(0);
   const [draftQuality, setDraftQuality] = useState<ChordQualityId>('major');
   const [draftBeats, setDraftBeats] = useState(4);
@@ -622,6 +629,51 @@ export function ProgressionStudio({
                 </div>
               ) : (
                 <div className="info-card builder-card">
+                  <div className="controls-row inspire-bar" aria-label="Inspire Me progression generator">
+                    <span className="field-label">✨ Inspire Me</span>
+                    <label className="control-field" htmlFor="builder-mood-select">
+                      <span>Mood</span>
+                      <select
+                        id="builder-mood-select"
+                        value={inspireMood}
+                        onChange={(e) => setInspireMood(e.target.value as SongwritingMoodId)}
+                      >
+                        {SONGWRITING_MOODS.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="control-field" htmlFor="builder-bars-select">
+                      <span>Length</span>
+                      <select
+                        id="builder-bars-select"
+                        value={inspireBars}
+                        onChange={(e) => setInspireBars(Number(e.target.value) as 4 | 8)}
+                      >
+                        <option value={4}>4 Bars</option>
+                        <option value={8}>8 Bars</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        stopLoop();
+                        const gen = generateProgressionByMood(inspireMood, keyRootPc, inspireBars);
+                        setDraftName(gen.name);
+                        setDraftMode(gen.mode);
+                        setDraftSteps(gen.steps);
+                        setBpm(gen.bpm);
+                        setSelectedIndex(0);
+                        onAnnounce(`Generated ${gen.name}`);
+                      }}
+                    >
+                      Generate Loop
+                    </button>
+                  </div>
+
                   <div className="controls-row">
                     <label className="control-field" htmlFor="draft-name" style={{ flex: '1 1 180px' }}>
                       <span>Name</span>

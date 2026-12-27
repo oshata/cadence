@@ -85,6 +85,59 @@
       radial-gradient(960px 520px at 10% -8%, rgba(255, 60, 172, 0.16), transparent 60%),
       radial-gradient(880px 480px at 92% 0%, rgba(50, 232, 240, 0.13), transparent 58%);
 
+    /* Selectable Vaporwave Accent Palettes */
+    &:not([data-style="studio"])[data-palette="tokyo-indigo"] {
+      --accent-light: #4f46e5;
+      --accent-dark: #8b7dff;
+      --accent-hover-light: #4338ca;
+      --accent-hover-dark: #a69bff;
+      --accent-ink-dark: #0e0a24;
+      --accent-tint-light: #eef2ff;
+      --accent-tint-dark: #221d4a;
+      --secondary-dark: #ff6bd6;
+      --piano-felt-light: #4f46e5;
+      --piano-felt-dark: #8b7dff;
+    }
+
+    &:not([data-style="studio"])[data-palette="crystal-chrono"] {
+      --accent-light: #0284c7;
+      --accent-dark: #38d9ff;
+      --accent-hover-light: #0369a1;
+      --accent-hover-dark: #6ae4ff;
+      --accent-ink-dark: #041b26;
+      --accent-tint-light: #e0f2fe;
+      --accent-tint-dark: #0e2e40;
+      --secondary-dark: #ffd166;
+      --piano-felt-light: #0284c7;
+      --piano-felt-dark: #38d9ff;
+    }
+
+    &:not([data-style="studio"])[data-palette="sakura-lofi"] {
+      --accent-light: #db2777;
+      --accent-dark: #ff8fb1;
+      --accent-hover-light: #be185d;
+      --accent-hover-dark: #ffa8c3;
+      --accent-ink-dark: #260814;
+      --accent-tint-light: #fce7f3;
+      --accent-tint-dark: #3b1929;
+      --secondary-dark: #7ef2d4;
+      --piano-felt-light: #db2777;
+      --piano-felt-dark: #ff8fb1;
+    }
+
+    &:not([data-style="studio"])[data-palette="cyber-mint"] {
+      --accent-light: #059669;
+      --accent-dark: #4df7b4;
+      --accent-hover-light: #047857;
+      --accent-hover-dark: #7afac7;
+      --accent-ink-dark: #042117;
+      --accent-tint-light: #d1fae5;
+      --accent-tint-dark: #0d3629;
+      --secondary-dark: #ff5fd2;
+      --piano-felt-light: #059669;
+      --piano-felt-dark: #4df7b4;
+    }
+
     /* Optional Classic Warm Studio override */
     &[data-style="studio"] {
       --bg-canvas-light: #f6f2ea;

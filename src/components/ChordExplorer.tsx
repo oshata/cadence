@@ -243,6 +243,13 @@ export function ChordExplorer({
             >
               {isInDeck ? '✓ In Flashcards' : '+ Add to Flashcards'}
             </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.print()}
+            >
+              Print Card
+            </button>
           </div>
 
           {practiceMatch && (

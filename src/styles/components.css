@@ -2239,6 +2239,102 @@
     stroke-linejoin: round;
   }
 
+  /* Wave-13: Inspire Me bar, Vaporwave Accent Palettes, Milestones, Quick Profiles & Print Mode */
+  .inspire-bar {
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in oklab, var(--color-accent) 10%, var(--color-canvas));
+    border: 1px solid color-mix(in oklab, var(--color-accent) 35%, var(--color-border));
+  }
+
+  .profiles-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.55rem;
+  }
+
+  .palette-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .palette-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .palette-dot {
+    display: inline-block;
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+  }
+
+  .achievements-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 0.45rem;
+  }
+
+  .achievement-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: var(--radius-xs);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border);
+    opacity: 0.65;
+
+    &.is-unlocked {
+      opacity: 1;
+      border-color: var(--color-success);
+      background-color: color-mix(in oklab, var(--color-success) 14%, var(--color-canvas));
+    }
+  }
+
+  .achievement-icon {
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+
+  @media print {
+    body {
+      background: #ffffff !important;
+      color: #111111 !important;
+    }
+
+    .app-header,
+    .mode-tablist,
+    .routine-banner,
+    .instrument-stage,
+    .app-footer,
+    .btn,
+    .chip-group,
+    .sub-switcher,
+    .inspire-bar,
+    .metro-strip {
+      display: none !important;
+    }
+
+    .workspace-panel,
+    .info-card,
+    .sub-card,
+    .timeline-step {
+      background: #ffffff !important;
+      color: #111111 !important;
+      border: 1px solid #cccccc !important;
+      box-shadow: none !important;
+    }
+
+    .muted {
+      color: #444444 !important;
+    }
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

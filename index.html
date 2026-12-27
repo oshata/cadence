@@ -20,6 +20,10 @@
       if (style === 'studio' || style === 'vaporwave') {
         document.documentElement.dataset.style = style;
       }
+      const palette = localStorage.getItem('cadence:accent-palette');
+      if (palette) {
+        document.documentElement.dataset.palette = palette;
+      }
     } catch {}
   </script>
 </head>

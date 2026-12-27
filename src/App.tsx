@@ -8,9 +8,14 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import type { Dx7Voice } from './audio/dx7Sysex';
-import { DEFAULT_FX_SETTINGS, type FxSettings } from './audio/fxPresets';
+import { STARTER_DX7_PATCHES, type Dx7Voice } from './audio/dx7Sysex';
+import {
+  DEFAULT_FX_SETTINGS,
+  getFxPresetSettings,
+  type FxSettings,
+} from './audio/fxPresets';
 import { grooveEngine, type GroovePresetId } from './audio/grooveEngine';
+import { applyMidiCcToFx } from './audio/midiCcMap';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
 import { ChordExplorer } from './components/ChordExplorer';
@@ -40,6 +45,7 @@ import {
   type LabelMode,
 } from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
+import { computePracticeAchievements } from './music/achievements';
 import type { FlowScoreSummary } from './music/flowScoring';
 import { detectPedalDoubleTap, isLowestTwoKeysCombo } from './music/handsFree';
 import type { ImprovBarGuide } from './music/improv';
@@ -50,6 +56,7 @@ import {
 import type { LessonStep } from './music/lessons';
 import { recordedNotesToSongDef } from './music/looper';
 import type { ResolvedProgressionStep } from './music/progressions';
+import { QUICK_PROFILES, type QuickProfileId } from './music/quickProfiles';
 import {
   DEFAULT_ROLL_GRACE_MS,
   getEffectiveActiveNotes,
@@ -119,8 +126,10 @@ export function App() {
     preference: themePreference,
     systemScheme,
     themeStyle,
+    accentPalette,
     setPreference: setThemePreference,
     setThemeStyle,
+    setAccentPalette,
   } = useTheme();
   const {
     state: progress,
@@ -163,6 +172,15 @@ export function App() {
   const [grooveBpm, setGrooveBpm] = useState(92);
   const [groovePlaying, setGroovePlaying] = useState(false);
   const [fxSettings, setFxSettings] = useState<FxSettings>(() => ({ ...DEFAULT_FX_SETTINGS }));
+  const [lastMidiCc, setLastMidiCc] = useState<{
+    cc: number;
+    value: number;
+    targetLabel: string;
+  } | null>(null);
+  const fxSettingsRef = useRef(fxSettings);
+  fxSettingsRef.current = fxSettings;
+  const midiCcFxRef = useRef(progress.midiCcFxEnabled);
+  midiCcFxRef.current = progress.midiCcFxEnabled;
   const [activeDx7VoiceName, setActiveDx7VoiceName] = useState(() =>
     pianoEngine.getActiveDx7Voice().name,
   );
@@ -498,10 +516,62 @@ export function App() {
     onShiftOctave: shiftOctave,
   });
 
+  const achievements = useMemo(() => computePracticeAchievements(progress), [progress]);
+
+  const handleApplyQuickProfile = useCallback(
+    (profileId: QuickProfileId) => {
+      const prof = QUICK_PROFILES.find((p) => p.id === profileId);
+      if (!prof) return;
+      const cfg = prof.apply;
+      updatePreference('keyboardLayout', cfg.keyboardLayout);
+      updatePreference('labelMode', cfg.labelMode);
+      updatePreference('showFingering', cfg.showFingering);
+      updatePreference('rolledChordGrace', cfg.rolledChordGrace);
+      updatePreference('autoOctaveFollow', cfg.autoOctaveFollow);
+      updatePreference('autoAdvance', cfg.autoAdvance);
+      updatePreference('midiShortcutsEnabled', cfg.midiShortcutsEnabled);
+      updatePreference('midiCcFxEnabled', cfg.midiCcFxEnabled);
+      updatePreference('visualizerEnabled', cfg.visualizerEnabled);
+      updatePreference('chordPadsEnabled', cfg.chordPadsEnabled);
+      if (cfg.preset === 'dx7') {
+        const vaporEp = STARTER_DX7_PATCHES[9] ?? STARTER_DX7_PATCHES[0];
+        pianoEngine.setActiveDx7Voice(vaporEp);
+        setActiveDx7VoiceName(vaporEp.name);
+      }
+      updatePreference('preset', cfg.preset);
+      setFxSettings(getFxPresetSettings(cfg.fxPresetId));
+      setThemePreference(cfg.themePreference);
+      setThemeStyle(cfg.themeStyle);
+      setAccentPalette(cfg.accentPalette);
+      setSongSession((prev) => ({ ...prev, arrangement: cfg.songArrangement }));
+      setActiveTab(cfg.targetTab);
+      announce(`Applied ${prof.name} studio profile`);
+    },
+    [announce, setAccentPalette, setThemePreference, setThemeStyle, updatePreference],
+  );
+
+  const handleMidiControlChange = useCallback(
+    (cc: number, value: number) => {
+      if (!midiCcFxRef.current) return;
+      const res = applyMidiCcToFx(cc, value, fxSettingsRef.current);
+      if (!res.matched) return;
+      setLastMidiCc({ cc, value, targetLabel: res.targetLabel });
+      if (res.nextFx) {
+        setFxSettings(res.nextFx);
+      }
+      if (res.nextVolume !== undefined) {
+        setMuted(res.nextVolume === 0);
+        updatePreference('volume', res.nextVolume);
+      }
+    },
+    [updatePreference],
+  );
+
   const midi = useMidiController({
     onNoteOn: (note, vel) => handleNoteOn(note, 'midi', vel),
     onNoteOff: (note) => handleNoteOff(note, 'midi'),
     onSustainChange: handleSustainChange,
+    onControlChange: handleMidiControlChange,
   });
 
   useEffect(() => {
@@ -1662,8 +1732,11 @@ export function App() {
         themePreference={themePreference}
         systemScheme={systemScheme}
         themeStyle={themeStyle}
+        accentPalette={accentPalette}
         onThemeChange={setThemePreference}
         onThemeStyleChange={setThemeStyle}
+        onAccentPaletteChange={setAccentPalette}
+        onApplyQuickProfile={handleApplyQuickProfile}
         keyboardLayout={layoutMode}
         onKeyboardLayoutChange={(mode) => updatePreference('keyboardLayout', mode)}
         autoOctaveFollow={progress.autoOctaveFollow}
@@ -1674,6 +1747,9 @@ export function App() {
         onAutoAdvanceChange={(val) => updatePreference('autoAdvance', val)}
         midiShortcutsEnabled={progress.midiShortcutsEnabled}
         onMidiShortcutsEnabledChange={(val) => updatePreference('midiShortcutsEnabled', val)}
+        midiCcFxEnabled={progress.midiCcFxEnabled}
+        onMidiCcFxEnabledChange={(val) => updatePreference('midiCcFxEnabled', val)}
+        lastMidiCc={lastMidiCc}
         synthEnabled={progress.synthEnabled}
         onSynthEnabledChange={(val) => updatePreference('synthEnabled', val)}
         midiSupported={midi.supported}
@@ -1695,6 +1771,7 @@ export function App() {
         onMidiOutTargetChange={midi.setMidiOutTarget}
         completedCount={progress.completedLessonIds.length}
         quizAnswered={progress.quizStats.answered}
+        achievements={achievements}
         onResetProgress={resetProgress}
         onExportBackup={handleExportBackup}
         onRestoreBackup={handleRestoreBackup}

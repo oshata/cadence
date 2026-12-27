@@ -282,6 +282,13 @@ export function CircleOfFifths({
           >
             Open in Progressions
           </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => window.print()}
+          >
+            Print Map
+          </button>
         </div>
       </aside>
     </div>
