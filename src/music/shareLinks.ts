@@ -1,5 +1,7 @@
+import type { BeginnerSongLoopChord } from './beginnerCoach';
 import type { RecordedNote } from './looper';
 import type { ProgressionDef } from './progressions';
+import type { ChordQualityId } from './theory';
 
 export type SharePayload =
   | {
@@ -22,6 +24,11 @@ export type SharePayload =
       bpm: number;
       loopBeats: number;
       notes: { midi: number; startBeat: number; durationBeats: number; velocity: number }[];
+    }
+  | {
+      v: 1;
+      kind: 'easy-loop';
+      chords: BeginnerSongLoopChord[];
     };
 
 export const SHARE_HASH_PREFIX = '#cadence-share=';
@@ -146,6 +153,34 @@ export function decodeShareHash(hash: string): SharePayload | null {
             ? Math.max(4, Math.min(64, Math.round(parsed.loopBeats)))
             : 16,
         notes: cleanNotes,
+      };
+    }
+
+    if (
+      parsed.kind === 'easy-loop' &&
+      Array.isArray(parsed.chords) &&
+      parsed.chords.length > 0
+    ) {
+      const cleanChords: BeginnerSongLoopChord[] = parsed.chords
+        .filter(
+          (c) =>
+            c &&
+            typeof c.rootPc === 'number' &&
+            typeof c.qualityId === 'string' &&
+            typeof c.label === 'string',
+        )
+        .slice(0, 4)
+        .map((c) => ({
+          rootPc: ((Math.round(c.rootPc) % 12) + 12) % 12,
+          qualityId: c.qualityId as ChordQualityId,
+          label: c.label.slice(0, 32),
+          mood: typeof c.mood === 'string' ? c.mood.slice(0, 20) : 'Custom',
+        }));
+      if (cleanChords.length === 0) return null;
+      return {
+        v: 1,
+        kind: 'easy-loop',
+        chords: cleanChords,
       };
     }
 

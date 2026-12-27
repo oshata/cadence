@@ -24,7 +24,9 @@ import {
   type StyledChordVoicing,
   type VoicingStyleId,
 } from '../music/voicings';
+import { buildShareUrl } from '../music/shareLinks';
 import { HandFingerGuide, type ActiveFingerHint } from './HandFingerGuide';
+import { ShareLinkButton } from './ShareLinkButton';
 import { VoiceLeadingVisualizer } from './VoiceLeadingVisualizer';
 
 interface ChordExplorerProps {
@@ -639,19 +641,32 @@ export function ChordExplorer({
               </button>
             ))}
             {activeLoop.id === 'custom-user-loop' && onChangeCustomEasyLoop && (
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                onClick={() => {
-                  setSafeJamRunning(false);
-                  setLoopJamActive(false);
-                  onChangeCustomEasyLoop([]);
-                  setActiveLoopId(BEGINNER_SONG_LOOPS[0].id);
-                  setLoopStepIdx(0);
-                }}
-              >
-                Clear Custom
-              </button>
+              <>
+                <ShareLinkButton
+                  label="Share My Loop"
+                  getShareUrl={() =>
+                    buildShareUrl({
+                      v: 1,
+                      kind: 'easy-loop',
+                      chords: [...customEasyLoop],
+                    })
+                  }
+                  onCopied={() => onAnnounce('Copied share link for My Custom Loop')}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => {
+                    setSafeJamRunning(false);
+                    setLoopJamActive(false);
+                    onChangeCustomEasyLoop([]);
+                    setActiveLoopId(BEGINNER_SONG_LOOPS[0].id);
+                    setLoopStepIdx(0);
+                  }}
+                >
+                  Clear Custom
+                </button>
+              </>
             )}
           </div>
 

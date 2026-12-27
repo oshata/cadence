@@ -171,6 +171,7 @@ export function App() {
   const [safeJamGuide, setSafeJamGuide] = useState<SafeJamGuide | null>(null);
   const lastPlayActivityRef = useRef(0);
   const [focusMode, setFocusMode] = useState(false);
+  const [bigPianoMode, setBigPianoMode] = useState(false);
   const [startMidi, setStartMidi] = useState(48); // C3
   const layoutMode = progress.keyboardLayout;
   const typingBaseMidi = Math.max(36, Math.min(72, startMidi + 12));
@@ -977,6 +978,7 @@ export function App() {
       updatePreference('uiMode', nextMode);
       if (nextMode === 'simple') {
         setFocusMode(false);
+        setBigPianoMode(false);
         setSongSession((prev) => ({
           ...prev,
           mode: prev.mode === 'flow' ? 'wait' : prev.mode,
@@ -990,6 +992,7 @@ export function App() {
         }
         announce('Switched to Simple Mode');
       } else {
+        setBigPianoMode(false);
         setSongSession((prev) => ({
           ...prev,
           handFilter: 'both',
@@ -1100,13 +1103,16 @@ export function App() {
           : 'Connect MIDI / BLE';
 
   useEffect(() => {
-    if (!focusMode) return;
+    if (!focusMode && !bigPianoMode) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') setFocusMode(false);
+      if (e.key === 'Escape') {
+        setFocusMode(false);
+        setBigPianoMode(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focusMode]);
+  }, [bigPianoMode, focusMode]);
 
   // Decode zero-backend #cadence-share= URL links on initial load or hashchange
   useEffect(() => {
@@ -1153,6 +1159,14 @@ export function App() {
         setActiveTab('songs');
         setSharedBanner(`Loaded shared MIDI riff "${payload.title}" in Songs`);
         announce(`Loaded shared MIDI riff ${payload.title}`);
+      } else if (payload.kind === 'easy-loop') {
+        updatePreference('customEasyLoop', payload.chords);
+        updatePreference('uiMode', 'simple');
+        setActiveTab('chords');
+        setSharedBanner(
+          `Loaded shared 4-chord loop (${payload.chords.map((c) => c.label).join(' → ')})`,
+        );
+        announce('Loaded shared 4-chord loop in Easy Chords');
       }
       try {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1166,7 +1180,7 @@ export function App() {
   }, [addImportedSong, announce, saveCustomProgression, updatePreference]);
 
   return (
-    <div className={`app-shell ${focusMode ? 'is-focus-mode' : ''}`}>
+    <div className={`app-shell ${focusMode ? 'is-focus-mode' : ''} ${bigPianoMode ? 'is-big-piano' : ''}`}>
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to main content
       </a>
@@ -1319,7 +1333,7 @@ export function App() {
           </div>
         )}
         {/* Accessible Mode Tablist */}
-        {!focusMode && (
+        {!focusMode && !bigPianoMode && (
           <div
             className={`mode-tablist ${isSimpleMode ? 'is-simple-tabs' : ''}`}
             role="tablist"
@@ -1354,7 +1368,7 @@ export function App() {
         )}
 
         {/* Active Workspace Panel */}
-        {!focusMode && (
+        {!focusMode && !bigPianoMode && (
           <div
             id={`panel-${activeTab}`}
             role="tabpanel"
@@ -1800,6 +1814,8 @@ export function App() {
             onToggleGroovePlay={handleToggleGroovePlay}
             onOpenMidi={openSettings}
             simpleMode={isSimpleMode}
+            bigPianoMode={bigPianoMode}
+            onToggleBigPiano={() => setBigPianoMode((v) => !v)}
           />
 
           <PianoKeyboard

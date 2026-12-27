@@ -2763,6 +2763,20 @@
     font-size: 0.76rem;
   }
 
+  .song-preview-btn {
+    position: absolute;
+    inset-block-start: 0.45rem;
+    inset-inline-end: 0.45rem;
+    z-index: 2;
+
+    &.is-active {
+      background-color: var(--color-accent);
+      color: var(--color-accent-ink);
+      border-color: var(--color-accent);
+      box-shadow: var(--glow-accent);
+    }
+  }
+
   .easy-mood-card {
     display: flex;
     flex-direction: column;

@@ -65,6 +65,8 @@ interface LiveHudProps {
   onToggleGroovePlay: () => void;
   onOpenMidi: () => void;
   simpleMode?: boolean;
+  bigPianoMode?: boolean;
+  onToggleBigPiano?: () => void;
 }
 
 function friendlyMoodTag(fullName: string): string {
@@ -121,6 +123,8 @@ export function LiveHud({
   onToggleGroovePlay,
   onOpenMidi,
   simpleMode = false,
+  bigPianoMode = false,
+  onToggleBigPiano,
 }: LiveHudProps) {
   const [samplerProgress, setSamplerProgress] = useState(() =>
     pianoEngine.getSamplerProgress(),
@@ -248,6 +252,11 @@ export function LiveHud({
           <div className="hud-detector">
             <div className="controls-row" style={{ gap: '0.6rem' }}>
               <span className="hud-label">What You&apos;re Playing</span>
+              {sustainDown && (
+                <span className="note-pill is-hit" aria-label="Sustain pedal active">
+                  Sustain On
+                </span>
+              )}
               {beatPulseOn && (
                 <span className="beat-pulse-dots" aria-label={`Visual beat pulse, beat ${pulseBeat + 1} of 4`}>
                   {[0, 1, 2, 3].map((b) => (
@@ -298,6 +307,17 @@ export function LiveHud({
               >
                 Sound &amp; Keys ▾
               </button>
+
+              {onToggleBigPiano && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={bigPianoMode}
+                  onClick={onToggleBigPiano}
+                >
+                  {bigPianoMode ? '✕ Exit Big Piano' : '⛶ Big Piano'}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -606,6 +626,17 @@ export function LiveHud({
             </div>
 
             <div className="hud-popover-divider" />
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="field-label">Sustain (Let Notes Ring Out)</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={sustainDown}
+                onClick={onToggleSustain}
+              >
+                {sustainDown ? 'Ring Out: On' : 'Ring Out: Off'}
+              </button>
+            </div>
             <div className="controls-row" style={{ justifyContent: 'space-between' }}>
               <span className="field-label">Visual Beat Pulse (1–2–3–4)</span>
               <button

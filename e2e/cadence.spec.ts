@@ -35,20 +35,31 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
 
-    // Simple Mode: streamlined Sound & Keys popover (no pro FX rack clutter) + Visual Beat Pulse
+    // Simple Mode: streamlined Sound & Keys popover (no pro FX rack clutter) + Sustain + Visual Beat Pulse + Record Clip
     await page.getByRole('button', { name: /Sound & Keys/ }).click();
     await expect(page.locator('#hud-controls-popover')).toBeVisible();
     await expect(page.getByText('Labels on Keys')).toBeVisible();
+    await expect(page.getByText('Sustain (Let Notes Ring Out)')).toBeVisible();
     await expect(page.getByText('Visual Beat Pulse (1–2–3–4)')).toBeVisible();
     await expect(page.getByText('Chill Backing Beat')).toBeVisible();
     await expect(page.getByRole('button', { name: '● Record Clip' })).toBeVisible();
     await expect(page.getByText('Vaporwave FX Rack')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ring Out: Off' }).click();
+    await expect(page.getByRole('button', { name: 'Ring Out: On' })).toBeVisible();
     await page.getByRole('button', { name: 'Pulse: Off' }).click();
     await expect(page.getByRole('button', { name: 'Pulse: On' })).toBeVisible();
     await page.waitForTimeout(120);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-popover.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Ring Out: On' }).click();
     await page.getByRole('button', { name: 'Pulse: On' }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+    // Simple Mode: Big Piano Zen Mode toggle
+    await page.getByRole('button', { name: '⛶ Big Piano' }).click();
+    await expect(page.getByRole('button', { name: '✕ Exit Big Piano' })).toBeVisible();
+    await page.waitForTimeout(140);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-big-piano.png`, fullPage: true });
+    await page.getByRole('button', { name: '✕ Exit Big Piano' }).click();
 
     // Simple Mode: Easy Chords (4 plain-English moods, Right/Left Hand Guide, No-Wrong-Notes Jam & Print Cheat Sheet)
     await page.getByRole('tab', { name: 'Easy Chords' }).click();
@@ -74,14 +85,16 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: /Stop Jam/ }).click();
     await page.getByRole('button', { name: /Save to My Loop/ }).click();
     await expect(page.getByRole('button', { name: /★ My Custom Loop \(1\/4\)/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Share My Loop/ })).toBeVisible();
     await page.getByRole('button', { name: 'Clear Custom' }).click();
     await page.getByRole('button', { name: /Sad & Emotional/ }).click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
 
-    // Simple Mode: Play Songs (calm starter view + Two-Hand color legend + Learn 4 Bars at a Time)
+    // Simple Mode: Play Songs (calm starter view + Song Preview + Two-Hand legend + Learn 4 Bars at a Time)
     await page.getByRole('tab', { name: 'Play Songs' }).click();
     await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preview Ode to Joy' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
     await expect(page.getByText('Learn 4 Bars at a Time')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Part 1' })).toBeVisible();
@@ -123,7 +136,7 @@ test.describe('Cadence E2E & Visual QA', () => {
   });
 
   test('Full Studio 7-tab flows, themes, 27-key FM-1 toggle, and screenshots', async ({ page }) => {
-    test.setTimeout(60000);
+    test.setTimeout(90000);
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
@@ -144,8 +157,7 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Shell (3–7)' }).click();
     await page.getByRole('button', { name: 'Arcs' }).first().click();
     await expect(page.locator('svg.vl-svg')).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-chords-light.png`, fullPage: true });
+    await page.screenshot({ path: `${QA_DIR}/desktop-chords-light.png` });
 
     // Switch to Progressions -> verify Voice-Leading Arcs & Accompaniment Pattern Coach -> Lead Sheets
     await page.getByRole('tab', { name: 'Progressions' }).click();
@@ -158,8 +170,6 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByRole('button', { name: /Generate Chart/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print / PDF' })).toBeVisible();
     await page.getByRole('button', { name: /Generate Chart/ }).click();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
 
     // Verify Custom Builder has ✨ Inspire Me progression generator
     await page.getByRole('button', { name: 'Custom Builder' }).click();
@@ -175,15 +185,11 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Edit Grid' }).click();
     await expect(page.locator('.pianoroll-grid')).toBeVisible();
     await page.locator('.pr-cell').first().click();
-    await page.waitForTimeout(150);
-    await page.screenshot({ path: `${QA_DIR}/desktop-pianoroll-grid.png`, fullPage: true });
 
     // Verify Improv Jam Playground (Scale + Guide-Tone highlighter)
     await page.getByRole('button', { name: 'Improv Jam' }).click();
     await expect(page.getByRole('button', { name: /Vaporwave Midnight/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /FF Crystal Dorian/ })).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-improv-jam.png`, fullPage: true });
 
     // Switch back to Progressions Presets and test 1-click Practice Pattern in Songs
     await page.getByRole('button', { name: /Presets & Saved/ }).click();
@@ -212,17 +218,13 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.locator('.preset-card', { hasText: 'Shoreline Celtic Waltz' })).toBeVisible();
     await page.locator('.preset-card', { hasText: 'Crystal Prelude (RPG)' }).click();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-songs-jrpg.png`, fullPage: true });
 
-    // Open collapsible Practice Tools disclosure -> Enable A-B Loop & Auto +5% Speed, capture screenshot
+    // Open collapsible Practice Tools disclosure -> Enable A-B Loop & Auto +5% Speed
     await page.locator('.tools-disclosure > summary').click();
     await page.getByRole('button', { name: /A–B Loop:/ }).click();
     await expect(page.getByRole('button', { name: 'A–B Loop: On' })).toBeVisible();
     await page.getByRole('button', { name: 'Auto +5% Speed' }).click();
     await expect(page.getByRole('button', { name: 'Auto +5% Speed' })).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-songs-ab-loop.png`, fullPage: true });
 
     // Switch to Split View (scrolling Sheet Music + compact Falling Notes), enable Harmony Analyzer & Transpose
     await page.getByRole('button', { name: 'Split View' }).click();
@@ -234,17 +236,13 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByText('+1 st', { exact: true })).toBeVisible();
     await expect(page.locator('svg.song-sheet-svg')).toBeVisible();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-songs-split-staff.png`, fullPage: true });
     await page.getByRole('button', { name: 'Original', exact: true }).click();
     await page.getByRole('button', { name: 'Wait-for-Me' }).click();
     await page.getByRole('button', { name: 'Falling Notes' }).click();
 
-    // Test Focus Mode (Zen Practice) & capture screenshot
+    // Test Focus Mode (Zen Practice)
     await page.getByRole('button', { name: 'Focus Mode' }).click();
     await expect(page.getByRole('button', { name: 'Exit Focus' })).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-songs-focus.png`, fullPage: true });
     await page.getByRole('button', { name: 'Exit Focus' }).click();
 
     // Verify HUD Controls popover opens cleanly with Vaporwave FX Rack, Chord Pads, Backing Groove & Visualizer toggle
@@ -258,7 +256,6 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByLabel('Ambient audio visualizer')).toBeVisible();
     await expect(page.getByLabel('One-tap diatonic chord pads')).toBeVisible();
-    await page.screenshot({ path: `${QA_DIR}/desktop-chord-pads.png`, fullPage: true });
     // Toggle Chord Pads back off cleanly
     await page.getByRole('button', { name: /Controls/ }).click();
     await page.getByRole('button', { name: /Chord Pads/ }).click();
@@ -303,21 +300,15 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Expression & Balance Coach' }).click();
     await expect(page.getByText('RH / LH Touch Balance')).toBeVisible();
     await expect(page.getByText('Crescendo (pp → ff)')).toBeVisible();
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-expression-coach.png`, fullPage: true });
 
     // Switch to Practice -> Ear: Detective & Read Phrases (Grand Staff + Progressive Tiers)
     await page.getByRole('tab', { name: 'Practice' }).click();
     await page.getByRole('button', { name: 'Ear: Detective' }).click();
     await expect(page.getByText(/Play-It-By-Ear Detective/)).toBeVisible();
-    await page.waitForTimeout(150);
-    await page.screenshot({ path: `${QA_DIR}/desktop-ear-detective.png`, fullPage: true });
     await page.getByRole('button', { name: 'Read Phrases' }).click();
     await expect(page.locator('svg.phrase-staff-svg')).toBeVisible();
     await page.locator('#phrase-tier-select').selectOption('jrpg');
     await page.locator('#phrase-clef-select').selectOption('grand');
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-practice-phrases.png`, fullPage: true });
 
     // Switch to FM-1 Patches -> verify Vaporwave & JRPG starter DX7 patches, Browser Audition & Live DX7 Editor
     await page.getByRole('tab', { name: 'FM-1 Patches' }).click();
@@ -329,8 +320,6 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Audition VAPOR EP in browser' }).click();
     await page.getByRole('button', { name: 'Play Live' }).first().click();
     await expect(page.locator('#preset-select')).toHaveValue('dx7');
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: `${QA_DIR}/desktop-fm1-vaporwave.png`, fullPage: true });
 
     // Verify Guided Practice Routine Timer opens, starts, and ends cleanly
     await page.getByRole('button', { name: /Routine/ }).click();

@@ -162,8 +162,56 @@ export function FallingNotesControls({
   const [sortMode, setSortMode] = useState<SongSortMode>('default');
   const [simpleShowAll, setSimpleShowAll] = useState(false);
   const [doneChunksBySong, setDoneChunksBySong] = useState<Record<string, number[]>>({});
+  const [previewingSongId, setPreviewingSongId] = useState<string | null>(null);
+  const previewTimersRef = useRef<number[]>([]);
   const wasFinishedRef = useRef(false);
   const prevPassRef = useRef(0);
+
+  const stopSongPreview = () => {
+    for (const id of previewTimersRef.current) window.clearTimeout(id);
+    previewTimersRef.current = [];
+    setPreviewingSongId(null);
+    pianoEngine.releaseAll();
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const id of previewTimersRef.current) window.clearTimeout(id);
+      previewTimersRef.current = [];
+    };
+  }, []);
+
+  const toggleSongPreview = (target: SongDef) => {
+    if (previewingSongId === target.id) {
+      stopSongPreview();
+      return;
+    }
+    stopSongPreview();
+    setPreviewingSongId(target.id);
+    const msPerBeat = 60000 / Math.max(55, target.bpm);
+    const sampleNotes = target.notes.filter((n) => n.startBeat < 8);
+    let maxEndMs = 0;
+
+    for (const n of sampleNotes) {
+      const startMs = Math.round(n.startBeat * msPerBeat);
+      const durMs = Math.max(140, Math.round(Math.min(n.durationBeats, 2.5) * msPerBeat));
+      const endMs = startMs + durMs;
+      if (endMs > maxEndMs) maxEndMs = endMs;
+
+      const tOn = window.setTimeout(() => {
+        pianoEngine.noteOn(n.midi, n.hand === 'rh' ? 0.78 : 0.56);
+      }, startMs);
+      const tOff = window.setTimeout(() => {
+        pianoEngine.noteOff(n.midi);
+      }, endMs);
+      previewTimersRef.current.push(tOn, tOff);
+    }
+
+    const tDone = window.setTimeout(() => {
+      setPreviewingSongId(null);
+    }, maxEndMs + 120);
+    previewTimersRef.current.push(tDone);
+  };
 
   useEffect(() => {
     if (simpleMode && session.finished && !wasFinishedRef.current) {
@@ -342,29 +390,44 @@ export function FallingNotesControls({
               <div className="progression-presets songs-grid-scroll songs-grid-simple">
                 {simpleList.map((s) => {
                   const stars = songMastery[s.id]?.stars ?? 0;
+                  const isPreviewing = previewingSongId === s.id;
                   return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className="preset-card"
-                      aria-pressed={session.songId === s.id}
-                      onClick={() => onSelectSong(s.id)}
-                    >
-                      <span className="preset-genre">
-                        {s.level === 'Beginner' ? 'Easy' : 'Medium'}
-                        {stars > 0 && (
-                          <>
-                            {' · '}
-                            <span className="song-stars" aria-label={`${stars} of 3 stars`}>
-                              {'★'.repeat(stars)}
-                              {'☆'.repeat(3 - stars)}
-                            </span>
-                          </>
-                        )}
-                      </span>
-                      <span className="preset-name">{s.title}</span>
-                      <span className="preset-roman">{s.composer}</span>
-                    </button>
+                    <div key={s.id} className="preset-card-wrap">
+                      <button
+                        type="button"
+                        className="preset-card"
+                        aria-pressed={session.songId === s.id}
+                        onClick={() => {
+                          stopSongPreview();
+                          onSelectSong(s.id);
+                        }}
+                      >
+                        <span className="preset-genre">
+                          {s.level === 'Beginner' ? 'Easy' : 'Medium'}
+                          {stars > 0 && (
+                            <>
+                              {' · '}
+                              <span className="song-stars" aria-label={`${stars} of 3 stars`}>
+                                {'★'.repeat(stars)}
+                                {'☆'.repeat(3 - stars)}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                        <span className="preset-name">{s.title}</span>
+                        <span className="preset-roman">{s.composer}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`mini-icon-btn song-preview-btn ${isPreviewing ? 'is-active' : ''}`}
+                        aria-pressed={isPreviewing}
+                        aria-label={isPreviewing ? `Stop preview of ${s.title}` : `Preview ${s.title}`}
+                        title={isPreviewing ? 'Stop preview' : 'Preview song'}
+                        onClick={() => toggleSongPreview(s)}
+                      >
+                        {isPreviewing ? '■' : '♪'}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
