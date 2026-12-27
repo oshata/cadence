@@ -21,6 +21,8 @@ interface Fm1PatchStudioProps {
   onSendSysex: (bytes: Uint8Array) => { ok: boolean; error?: string };
   onSendProgramChange: (bankIndex: number, programNumber: number) => boolean;
   onPlaybackNotesChange?: (midis: number[]) => void;
+  activeDx7VoiceName?: string;
+  onUseVoiceOnKeyboard?: (voice: Dx7Voice) => void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -51,6 +53,8 @@ export function Fm1PatchStudio({
   onSendSysex,
   onSendProgramChange,
   onPlaybackNotesChange,
+  activeDx7VoiceName,
+  onUseVoiceOnKeyboard,
   onAnnounce,
 }: Fm1PatchStudioProps) {
   const [subView, setSubView] = useState<'library' | 'editor'>('library');
@@ -129,6 +133,9 @@ export function Fm1PatchStudio({
 
   const updateVoice = (next: Dx7Voice) => {
     setEditingVoice(next);
+    if (activeDx7VoiceName && next.name === editingVoice.name) {
+      onUseVoiceOnKeyboard?.(next);
+    }
     if (!autoSend) return;
     if (sendDebounceRef.current !== null) window.clearTimeout(sendDebounceRef.current);
     sendDebounceRef.current = window.setTimeout(() => {
@@ -261,6 +268,22 @@ export function Fm1PatchStudio({
                       >
                         ▶ Hear
                       </button>
+                      {onUseVoiceOnKeyboard && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-toggle"
+                          aria-pressed={activeDx7VoiceName === voice.name}
+                          onClick={() => {
+                            onUseVoiceOnKeyboard(voice);
+                            setFeedback({
+                              kind: 'success',
+                              text: `Live Keyboard Tone switched to DX7: "${voice.name}"! Play any keys now.`,
+                            });
+                          }}
+                        >
+                          {activeDx7VoiceName === voice.name ? '✓ Live' : 'Play Live'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -417,6 +440,22 @@ export function Fm1PatchStudio({
                 >
                   ▶ Audition Edit
                 </button>
+                {onUseVoiceOnKeyboard && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-toggle"
+                    aria-pressed={activeDx7VoiceName === editingVoice.name}
+                    onClick={() => {
+                      onUseVoiceOnKeyboard(editingVoice);
+                      setFeedback({
+                        kind: 'success',
+                        text: `Live Keyboard Tone set to your edited "${editingVoice.name}" patch!`,
+                      });
+                    }}
+                  >
+                    Use on Live Keyboard
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"

@@ -24,6 +24,7 @@ import { ImprovPlayground } from './ImprovPlayground';
 import { LeadSheetStudio, type IncomingLeadSheet } from './LeadSheetStudio';
 import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
 import { ShareLinkButton } from './ShareLinkButton';
+import { VoiceLeadingVisualizer } from './VoiceLeadingVisualizer';
 
 interface ProgressionStudioProps {
   activeNotes: ReadonlySet<number>;
@@ -917,6 +918,18 @@ export function ProgressionStudio({
               })}
             </div>
           </div>
+
+          {resolved.steps.length >= 2 && currentStep && (() => {
+            const nextStep = resolved.steps[(safeSelectedIndex + 1) % resolved.steps.length];
+            return (
+              <VoiceLeadingVisualizer
+                fromLabel={`${currentStep.symbol} (${currentStep.roman})`}
+                toLabel={`${nextStep.symbol} (${nextStep.roman})`}
+                fromMidis={currentStep.rhMidis}
+                toMidis={nextStep.rhMidis}
+              />
+            );
+          })()}
         </>
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import type { Dx7Voice } from './audio/dx7Sysex';
 import { grooveEngine, type GroovePresetId } from './audio/grooveEngine';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
@@ -17,11 +18,17 @@ import type {
   SongSessionState,
   SongVisualMode,
 } from './components/FallingNotesStudio';
+import type { IndependenceKeyGuide } from './components/HandIndependenceLab';
 import type { IncomingLeadSheet } from './components/LeadSheetStudio';
 import type { LearnSubView } from './components/LessonsAndScales';
 import { LiveHud } from './components/LiveHud';
 import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
 import type { LiveNoteEvent } from './components/PhraseLooper';
+import {
+  RoutineBanner,
+  RoutinePickerButton,
+  useRoutineTimer,
+} from './components/RoutineTimerBar';
 import { SettingsDialog } from './components/SettingsDialog';
 import { VaporwaveVisualizer } from './components/VaporwaveVisualizer';
 import { useKeyboardInput } from './hooks/useKeyboardInput';
@@ -152,6 +159,9 @@ export function App() {
   const [groovePreset, setGroovePreset] = useState<GroovePresetId>('vaporwave');
   const [grooveBpm, setGrooveBpm] = useState(92);
   const [groovePlaying, setGroovePlaying] = useState(false);
+  const [activeDx7VoiceName, setActiveDx7VoiceName] = useState(() =>
+    pianoEngine.getActiveDx7Voice().name,
+  );
   const [takeReview, setTakeReview] = useState<SongTakeReview | null>(null);
   const [isReplayingTake, setIsReplayingTake] = useState(false);
   const replayTimersRef = useRef<number[]>([]);
@@ -159,6 +169,7 @@ export function App() {
   // Secondary tab highlights
   const [activeProgStep, setActiveProgStep] = useState<ResolvedProgressionStep | null>(null);
   const [activeImprovGuide, setActiveImprovGuide] = useState<ImprovBarGuide | null>(null);
+  const [activeIndepGuide, setActiveIndepGuide] = useState<IndependenceKeyGuide | null>(null);
   const [hardwareNextSeq, setHardwareNextSeq] = useState(0);
   const [sharedBanner, setSharedBanner] = useState<string | null>(null);
   const lastPedalTapRef = useRef<number | null>(null);
@@ -271,6 +282,25 @@ export function App() {
       setAnnouncement(msg);
     }, 120);
   }, []);
+
+  const handleRoutineBlockTransition = useCallback(
+    (targetTab: TabId, msg: string) => {
+      setActiveTab(targetTab);
+      announce(msg);
+    },
+    [announce],
+  );
+  const routineTimer = useRoutineTimer(handleRoutineBlockTransition);
+
+  const handleUseDx7VoiceOnKeyboard = useCallback(
+    (voice: Dx7Voice) => {
+      pianoEngine.setActiveDx7Voice(voice);
+      setActiveDx7VoiceName(voice.name);
+      updatePreference('preset', 'dx7');
+      announce(`Live keyboard tone set to DX7 ${voice.name}`);
+    },
+    [announce, updatePreference],
+  );
 
   // Sync audio preferences on mount / update
   useEffect(() => {
@@ -728,6 +758,28 @@ export function App() {
         }
       } else if (learnSubView === 'scales' && activeScaleGuide) {
         applyScaleToMap(activeScaleGuide);
+      } else if (learnSubView === 'independence' && activeIndepGuide) {
+        const list: SpelledNote[] = [];
+        if (activeIndepGuide.lhMidi !== undefined) {
+          const n = formatMidiSimple(activeIndepGuide.lhMidi);
+          list.push(n);
+          map.set(activeIndepGuide.lhMidi, {
+            role: 'bass',
+            intervalLabel: 'LH',
+            noteLabel: n.name,
+          });
+        }
+        if (activeIndepGuide.rhMidi !== undefined) {
+          const n = formatMidiSimple(activeIndepGuide.rhMidi);
+          list.push(n);
+          rootPc = n.pitchClass;
+          map.set(activeIndepGuide.rhMidi, {
+            role: 'root',
+            intervalLabel: 'RH',
+            noteLabel: n.name,
+          });
+        }
+        staffNotes = list;
       }
     } else if (activeTab === 'quiz') {
       rootPc = quizHighlight.rootPc;
@@ -744,6 +796,7 @@ export function App() {
     return { highlightedNotes: map, targetStaffNotes: staffNotes, targetRootPc: rootPc };
   }, [
     activeImprovGuide,
+    activeIndepGuide,
     activeLessonGuide,
     activeProgStep,
     activeScaleGuide,
@@ -1008,6 +1061,10 @@ export function App() {
           </div>
 
           <div className="header-actions">
+            <RoutinePickerButton
+              activeRoutine={routineTimer.state}
+              onStartRoutine={routineTimer.startRoutine}
+            />
             <button
               type="button"
               className="btn btn-sm btn-toggle"
@@ -1032,6 +1089,16 @@ export function App() {
       )}
 
       <main id="main-content" className="app-main">
+        {routineTimer.state && !focusMode && (
+          <RoutineBanner
+            state={routineTimer.state}
+            activeTab={activeTab}
+            onJumpToTab={switchTab}
+            onTogglePause={routineTimer.togglePause}
+            onSkipBlock={routineTimer.skipBlock}
+            onEndRoutine={routineTimer.endRoutine}
+          />
+        )}
         {sharedBanner && (
           <div className="feedback-banner is-success" style={{ justifyContent: 'space-between' }}>
             <span>
@@ -1340,6 +1407,7 @@ export function App() {
           {activeTab === 'lessons' && (
             <LessonsAndScales
               activeNotes={activeNotes}
+              lastNoteEvent={lastNoteEvent}
               completedLessonIds={progress.completedLessonIds}
               srsDeck={progress.srsDeck}
               autoAdvance={progress.autoAdvance}
@@ -1348,6 +1416,7 @@ export function App() {
               onSubViewChange={setLearnSubView}
               onHighlightLessonStep={handleHighlightLessonStep}
               onHighlightScale={handleHighlightScale}
+              onHighlightIndependence={setActiveIndepGuide}
               onPlaybackNotesChange={setPlaybackNotes}
               onJumpToChord={(r, q) => {
                 setChordRootPc(r);
@@ -1417,6 +1486,8 @@ export function App() {
               onSendSysex={midi.sendSysex}
               onSendProgramChange={midi.sendProgramChange}
               onPlaybackNotesChange={setPlaybackNotes}
+              activeDx7VoiceName={progress.preset === 'dx7' ? activeDx7VoiceName : undefined}
+              onUseVoiceOnKeyboard={handleUseDx7VoiceOnKeyboard}
               onAnnounce={announce}
             />
           )}
@@ -1438,6 +1509,7 @@ export function App() {
             labelMode={progress.labelMode}
             showFingering={progress.showFingering}
             preset={progress.preset}
+            activeDx7VoiceName={activeDx7VoiceName}
             synthEnabled={progress.synthEnabled}
             volume={progress.volume}
             muted={muted}

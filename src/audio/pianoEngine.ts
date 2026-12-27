@@ -1,8 +1,10 @@
 import { midiToFreq } from '../music/theory';
+import { startDx7LiveVoice, type LiveDx7VoiceHandle } from './dx7PreviewSynth';
+import { STARTER_DX7_PATCHES, type Dx7Voice } from './dx7Sysex';
 import { pianoSampler, type SamplerProgress } from './pianoSampler';
 import { PracticeAudioRecorder, type RecordedTake } from './wavRecorder';
 
-export type PianoPreset = 'grand' | 'sampled' | 'electric' | 'felt';
+export type PianoPreset = 'grand' | 'sampled' | 'electric' | 'felt' | 'dx7';
 
 export interface MidiOutputSink {
   noteOn(midi: number, velocity: number): void;
@@ -20,6 +22,7 @@ interface ActiveVoice {
   oscillators: OscillatorNode[];
   bufferSource?: AudioBufferSourceNode;
   noiseSource?: AudioBufferSourceNode;
+  dx7Handle?: LiveDx7VoiceHandle;
   releaseTimer?: number;
   released: boolean;
 }
@@ -40,6 +43,7 @@ class PianoEngine {
   private volume = 0.72;
   private muted = false;
   private preset: PianoPreset = 'grand';
+  private activeDx7Voice: Dx7Voice = STARTER_DX7_PATCHES[9] ?? STARTER_DX7_PATCHES[0];
   private synthEnabled = true;
   private midiOutputSink: MidiOutputSink | null = null;
   private sequenceToken = 0;
@@ -171,6 +175,14 @@ class PianoEngine {
     }
   }
 
+  public setActiveDx7Voice(voice: Dx7Voice): void {
+    this.activeDx7Voice = voice;
+  }
+
+  public getActiveDx7Voice(): Dx7Voice {
+    return this.activeDx7Voice;
+  }
+
   public preloadSampled(): void {
     const ctx = this.ensureContext();
     if (ctx) {
@@ -273,6 +285,22 @@ class PianoEngine {
     this.stopVoiceNow(midi, 0.035);
 
     const now = ctx.currentTime;
+
+    if (this.preset === 'dx7') {
+      const dummyGain = ctx.createGain();
+      const dx7Handle = startDx7LiveVoice(ctx, this.compressor, this.activeDx7Voice, midi, vel);
+      const voice: ActiveVoice = {
+        midi,
+        outputGain: dummyGain,
+        oscillators: [],
+        dx7Handle,
+        released: false,
+      };
+      const existing = this.activeVoices.get(midi) ?? [];
+      existing.push(voice);
+      this.activeVoices.set(midi, existing);
+      return;
+    }
 
     if (this.preset === 'sampled') {
       const progress = pianoSampler.getProgress();
@@ -503,6 +531,16 @@ class PianoEngine {
     for (const voice of list) {
       if (voice.released) continue;
       voice.released = true;
+      if (voice.dx7Handle) {
+        voice.dx7Handle.stop(releaseSec);
+        if (voice.releaseTimer !== undefined) {
+          window.clearTimeout(voice.releaseTimer);
+        }
+        voice.releaseTimer = window.setTimeout(() => {
+          this.cleanupVoice(voice);
+        }, (releaseSec + 0.12) * 1000);
+        continue;
+      }
       const g = voice.outputGain.gain;
       // Avoid cancelAndHoldAtTime for cross-browser compatibility
       g.cancelScheduledValues(now);

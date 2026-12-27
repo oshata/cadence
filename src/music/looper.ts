@@ -8,6 +8,51 @@ export interface RecordedNote {
   durationBeats: number;
   velocity: number;
   takeId: number;
+  hand?: 'rh' | 'lh';
+}
+
+export function toggleGridNote(
+  notes: readonly RecordedNote[],
+  midi: number,
+  startBeat: number,
+  durationBeats: number,
+  hand: 'rh' | 'lh',
+  takeId = 1,
+): { notes: RecordedNote[]; added: boolean } {
+  const roundedStart = Math.round(startBeat * 100) / 100;
+  const existing = notes.find(
+    (n) => n.midi === midi && Math.abs(n.startBeat - roundedStart) < 0.05,
+  );
+  if (existing) {
+    return {
+      notes: notes.filter((n) => n.id !== existing.id),
+      added: false,
+    };
+  }
+  const nextNote: RecordedNote = {
+    id: `grid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    midi,
+    startBeat: roundedStart,
+    durationBeats: Math.max(0.25, durationBeats),
+    velocity: hand === 'rh' ? 0.8 : 0.68,
+    takeId,
+    hand,
+  };
+  return {
+    notes: [...notes, nextNote].sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi),
+    added: true,
+  };
+}
+
+export function flipRecordedNoteHand(
+  notes: readonly RecordedNote[],
+  noteId: string,
+): RecordedNote[] {
+  return notes.map((n) => {
+    if (n.id !== noteId) return n;
+    const current = n.hand ?? (n.midi >= 60 ? 'rh' : 'lh');
+    return { ...n, hand: current === 'rh' ? 'lh' : 'rh' };
+  });
 }
 
 export type QuantizeGrid = 0 | 2 | 4; // 0 = off, 2 = 1/8 note, 4 = 1/16 note
@@ -179,7 +224,7 @@ export function recordedNotesToSongDef(
         midi: Math.max(36, Math.min(96, n.midi)),
         startBeat: n.startBeat,
         durationBeats: Math.max(0.2, n.durationBeats),
-        hand: n.midi >= 60 ? 'rh' : 'lh',
+        hand: n.hand ?? (n.midi >= 60 ? 'rh' : 'lh'),
         ...(chordSymbol ? { label: chordSymbol } : {}),
       };
     });

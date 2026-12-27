@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cadence-v7';
+const CACHE_NAME = 'cadence-v8';
 const SAMPLE_CACHE_NAME = 'cadence-samples-v1';
 const PRECACHE_URLS = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
 

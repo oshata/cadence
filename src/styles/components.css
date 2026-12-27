@@ -1801,6 +1801,257 @@
     fill: var(--color-danger);
   }
 
+  /* Wave-11: Voice-Leading Arcs, Routine Timer, Piano-Roll Grid Editor & Hand Independence Lab */
+  .vl-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .vl-svg {
+    inline-size: 100%;
+    max-block-size: 138px;
+    display: block;
+  }
+
+  .vl-col-title {
+    fill: var(--color-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .vl-note-text {
+    fill: var(--color-ink-secondary);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .vl-arc {
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    opacity: 0.9;
+
+    &.is-common {
+      stroke: var(--color-success);
+      stroke-dasharray: 5 3;
+    }
+    &.is-half-step {
+      stroke: var(--color-accent);
+      stroke-width: 2.8;
+    }
+    &.is-whole-step {
+      stroke: var(--color-secondary);
+    }
+    &.is-leap {
+      stroke: var(--color-ink-muted);
+      stroke-width: 1.8;
+      opacity: 0.65;
+    }
+  }
+
+  .vl-dot {
+    &.is-common { fill: var(--color-success); }
+    &.is-half-step { fill: var(--color-accent); }
+    &.is-whole-step { fill: var(--color-secondary); }
+    &.is-leap { fill: var(--color-ink-muted); }
+  }
+
+  .vl-delta-label {
+    font-size: 9.5px;
+    font-weight: 700;
+
+    &.is-common { fill: var(--color-success); }
+    &.is-half-step { fill: var(--color-accent); }
+    &.is-whole-step { fill: var(--color-secondary); }
+    &.is-leap { fill: var(--color-ink-muted); }
+  }
+
+  .vl-swatch {
+    display: inline-block;
+    inline-size: 0.85rem;
+    block-size: 3px;
+    border-radius: 999px;
+    margin-inline-end: 0.25rem;
+    vertical-align: middle;
+
+    &.is-common { background-color: var(--color-success); }
+    &.is-half-step { background-color: var(--color-accent); }
+    &.is-whole-step { background-color: var(--color-secondary); }
+    &.is-leap { background-color: var(--color-ink-muted); }
+  }
+
+  .routine-popover-trigger {
+    anchor-name: --routine-trigger;
+  }
+
+  @supports (position-area: block-end) {
+    .routine-popover {
+      position-anchor: --routine-trigger;
+      position-area: block-end span-inline-start;
+    }
+  }
+
+  .routine-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius-md);
+    background-color: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
+    border: 1px solid color-mix(in oklab, var(--color-accent) 50%, var(--color-border-strong));
+
+    &.is-done {
+      background-color: color-mix(in oklab, var(--color-success) 14%, var(--color-surface));
+      border-color: var(--color-success);
+    }
+  }
+
+  .routine-clock {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--color-secondary);
+  }
+
+  .pianoroll-grid-wrap {
+    overflow-x: auto;
+    padding: 0.35rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .pianoroll-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 480px;
+  }
+
+  .pr-row {
+    display: grid;
+    grid-template-columns: 38px 1fr;
+    align-items: center;
+    gap: 4px;
+
+    &.is-black-row {
+      background-color: color-mix(in oklab, var(--color-canvas) 65%, transparent);
+    }
+  }
+
+  .pr-pitch-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--color-ink-muted);
+    text-align: end;
+    padding-inline-end: 2px;
+  }
+
+  .pr-cells {
+    display: grid;
+    gap: 2px;
+  }
+
+  .pr-cell {
+    block-size: 16px;
+    border-radius: 3px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-canvas);
+    cursor: pointer;
+
+    &.is-bar-start {
+      border-inline-start: 2px solid var(--color-border-strong);
+    }
+
+    &:hover {
+      border-color: var(--color-accent);
+    }
+
+    &.is-filled.is-rh {
+      background-color: var(--color-accent);
+      border-color: var(--color-accent);
+    }
+
+    &.is-filled.is-lh {
+      background-color: var(--color-secondary);
+      border-color: var(--color-secondary);
+    }
+  }
+
+  .indep-grid-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .indep-lane {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .indep-lane-label {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-align: center;
+    padding: 0.25rem 0;
+    border-radius: var(--radius-xs);
+
+    &.is-rh {
+      background-color: color-mix(in oklab, var(--color-accent) 20%, var(--color-surface));
+      color: var(--color-accent);
+    }
+    &.is-lh {
+      background-color: color-mix(in oklab, var(--color-secondary) 20%, var(--color-surface));
+      color: var(--color-secondary);
+    }
+  }
+
+  .indep-steps {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .indep-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.4rem 0.2rem;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    font-size: 0.78rem;
+
+    &.has-rh {
+      background-color: color-mix(in oklab, var(--color-accent) 22%, var(--color-surface));
+      border-color: var(--color-accent);
+    }
+    &.has-lh {
+      background-color: color-mix(in oklab, var(--color-secondary) 22%, var(--color-surface));
+      border-color: var(--color-secondary);
+    }
+    &.is-cursor {
+      outline: 2px solid var(--color-success);
+      outline-offset: -1px;
+    }
+  }
+
+  .indep-sub-label {
+    font-size: 0.65rem;
+    color: var(--color-ink-muted);
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

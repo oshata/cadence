@@ -11,11 +11,17 @@ import {
 import { SCALES, buildScale, type BuiltScale, type DiatonicChord, type ScaleId } from '../music/scales';
 import type { SrsCard } from '../music/srs';
 import { CHROMATIC_ROOTS, buildChordVoicing, formatMidiSimple, type ChordQualityId } from '../music/theory';
+import {
+  HandIndependenceLab,
+  type IndependenceKeyGuide,
+} from './HandIndependenceLab';
+import type { LiveNoteEvent } from './PhraseLooper';
 
-export type LearnSubView = 'lessons' | 'scales';
+export type LearnSubView = 'lessons' | 'scales' | 'independence';
 
 interface LessonsAndScalesProps {
   activeNotes: ReadonlySet<number>;
+  lastNoteEvent?: LiveNoteEvent | null;
   completedLessonIds: readonly string[];
   srsDeck: readonly SrsCard[];
   autoAdvance?: boolean;
@@ -24,6 +30,7 @@ interface LessonsAndScalesProps {
   onSubViewChange: (view: LearnSubView) => void;
   onHighlightLessonStep: (step: LessonStep | null, seqIndex: number) => void;
   onHighlightScale: (scale: BuiltScale | null) => void;
+  onHighlightIndependence?: (guide: IndependenceKeyGuide | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
   onJumpToChord: (rootPc: number, qualityId: ChordQualityId) => void;
   onJumpToFlashcards: () => void;
@@ -35,6 +42,7 @@ interface LessonsAndScalesProps {
 
 export function LessonsAndScales({
   activeNotes,
+  lastNoteEvent = null,
   completedLessonIds,
   srsDeck,
   autoAdvance = true,
@@ -43,6 +51,7 @@ export function LessonsAndScales({
   onSubViewChange,
   onHighlightLessonStep,
   onHighlightScale,
+  onHighlightIndependence,
   onPlaybackNotesChange,
   onJumpToChord,
   onJumpToFlashcards,
@@ -95,12 +104,17 @@ export function LessonsAndScales({
     onSubViewChange(subView);
     if (subView === 'lessons') {
       onHighlightScale(null);
+      onHighlightIndependence?.(null);
       onHighlightLessonStep(currentStep, seqIndex);
+    } else if (subView === 'scales') {
+      onHighlightLessonStep(null, 0);
+      onHighlightIndependence?.(null);
+      onHighlightScale(builtScale);
     } else {
       onHighlightLessonStep(null, 0);
-      onHighlightScale(builtScale);
+      onHighlightScale(null);
     }
-  }, [builtScale, currentStep, onHighlightLessonStep, onHighlightScale, onSubViewChange, seqIndex, subView]);
+  }, [builtScale, currentStep, onHighlightIndependence, onHighlightLessonStep, onHighlightScale, onSubViewChange, seqIndex, subView]);
 
   useEffect(() => {
     if (subView !== 'lessons' || !currentStep || activeNotes.size === 0 || advancingRef.current) {
@@ -285,6 +299,18 @@ export function LessonsAndScales({
           >
             Scale Explorer
           </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={subView === 'independence'}
+            onClick={() => {
+              clearAdvanceTimer();
+              advancingRef.current = false;
+              setSubView('independence');
+            }}
+          >
+            Hand Independence
+          </button>
         </div>
         {subView === 'lessons' && (
           <div style={{ minInlineSize: '180px', flex: '0 1 240px' }}>
@@ -305,7 +331,14 @@ export function LessonsAndScales({
         )}
       </div>
 
-      {subView === 'lessons' ? (
+      {subView === 'independence' ? (
+        <HandIndependenceLab
+          lastNoteEvent={lastNoteEvent}
+          onHighlightGuide={(g) => onHighlightIndependence?.(g)}
+          onPlaybackNotesChange={onPlaybackNotesChange}
+          onAnnounce={onAnnounce}
+        />
+      ) : subView === 'lessons' ? (
         <div className="section-stack">
           {/* Curriculum Track Filter */}
           <div className="chip-group" role="group" aria-label="Curriculum track filter">

@@ -94,7 +94,8 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
         parsed.preset === 'electric' ||
         parsed.preset === 'felt' ||
         parsed.preset === 'grand' ||
-        parsed.preset === 'sampled'
+        parsed.preset === 'sampled' ||
+        parsed.preset === 'dx7'
           ? parsed.preset
           : 'grand',
       labelMode:

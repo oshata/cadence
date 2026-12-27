@@ -13,6 +13,7 @@ import {
   type StyledChordVoicing,
   type VoicingStyleId,
 } from '../music/voicings';
+import { VoiceLeadingVisualizer } from './VoiceLeadingVisualizer';
 
 interface ChordExplorerProps {
   rootPc: number;
@@ -56,6 +57,7 @@ export function ChordExplorer({
   onAnnounce,
 }: ChordExplorerProps) {
   const [practiceMatch, setPracticeMatch] = useState(false);
+  const [compareSubIdx, setCompareSubIdx] = useState<number | null>(null);
 
   const maxInversions = voicing.notes.length;
   const targetPcs = new Set(voicing.notes.map((n) => n.pitchClass));
@@ -260,7 +262,7 @@ export function ChordExplorer({
       <div className="field-block">
         <span className="field-label">Try These Substitutions (reharmonize {voicing.symbol})</span>
         <div className="subs-grid">
-          {substitutions.map((sub) => (
+          {substitutions.map((sub, subIdx) => (
             <div key={`${sub.title}-${sub.symbol}`} className="sub-card">
               <div className="controls-row" style={{ justifyContent: 'space-between' }}>
                 <div>
@@ -285,8 +287,19 @@ export function ChordExplorer({
                   </button>
                   <button
                     type="button"
+                    className="btn btn-sm btn-toggle"
+                    aria-pressed={compareSubIdx === subIdx}
+                    onClick={() =>
+                      setCompareSubIdx((curr) => (curr === subIdx ? null : subIdx))
+                    }
+                  >
+                    Arcs
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn-sm"
                     onClick={() => {
+                      setCompareSubIdx(null);
                       onSelectRoot(sub.rootPc);
                       onSelectQuality(sub.qualityId);
                       onSelectInversion(0);
@@ -302,6 +315,33 @@ export function ChordExplorer({
             </div>
           ))}
         </div>
+
+        {compareSubIdx !== null && substitutions[compareSubIdx] && (() => {
+          const targetSub = substitutions[compareSubIdx];
+          const fromMidis = voicing.notes.map((n) => n.midi);
+          const avgFrom =
+            fromMidis.reduce((s, m) => s + m, 0) / Math.max(1, fromMidis.length);
+          const targetVoicing = buildChordVoicing(targetSub.rootPc, targetSub.qualityId, {
+            baseOctave: 4,
+          });
+          // Voice-lead each substitution note into the nearest octave to the active chord
+          const alignedToMidis = targetVoicing.notes.map((n) => {
+            let best = n.midi;
+            for (const shift of [-24, -12, 0, 12]) {
+              const cand = n.midi + shift;
+              if (Math.abs(cand - avgFrom) < Math.abs(best - avgFrom)) best = cand;
+            }
+            return best;
+          });
+          return (
+            <VoiceLeadingVisualizer
+              fromLabel={voicing.symbol}
+              toLabel={`${targetSub.symbol} (${targetSub.relation})`}
+              fromMidis={fromMidis}
+              toMidis={alignedToMidis}
+            />
+          );
+        })()}
       </div>
     </div>
   );

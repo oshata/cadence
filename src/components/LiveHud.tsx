@@ -25,6 +25,7 @@ interface LiveHudProps {
   labelMode: LabelMode;
   showFingering: boolean;
   preset: PianoPreset;
+  activeDx7VoiceName?: string;
   synthEnabled: boolean;
   volume: number;
   muted: boolean;
@@ -66,6 +67,7 @@ export function LiveHud({
   labelMode,
   showFingering,
   preset,
+  activeDx7VoiceName = 'VAPOR EP',
   synthEnabled,
   volume,
   muted,
@@ -274,6 +276,7 @@ export function LiveHud({
               <option value="sampled">Concert Grand (Sampled)</option>
               <option value="electric">Electric</option>
               <option value="felt">Felt</option>
+              <option value="dx7">DX7: {activeDx7VoiceName}</option>
             </select>
           </label>
           {preset === 'sampled' && synthEnabled && (

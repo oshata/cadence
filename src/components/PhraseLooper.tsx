@@ -3,13 +3,16 @@ import { pianoEngine } from '../audio/pianoEngine';
 import {
   buildMidiFileFromLoop,
   detectRiffSummary,
+  flipRecordedNoteHand,
   quantizeBeat,
   recordedNotesToSongDef,
+  toggleGridNote,
   type QuantizeGrid,
   type RecordedNote,
 } from '../music/looper';
 import { buildShareUrl, compactRiffNotesForShare } from '../music/shareLinks';
 import type { SongDef } from '../music/songs';
+import { formatMidiSimple } from '../music/theory';
 import { ShareLinkButton } from './ShareLinkButton';
 
 export interface LiveNoteEvent {
@@ -39,6 +42,10 @@ export function PhraseLooper({
   onAnnounce,
 }: PhraseLooperProps) {
   const [riffTitle, setRiffTitle] = useState('My Vaporwave Riff');
+  const [viewMode, setViewMode] = useState<'timeline' | 'grid'>('timeline');
+  const [gridHand, setGridHand] = useState<'rh' | 'lh'>('rh');
+  const [gridNoteDur, setGridNoteDur] = useState<number>(0.5);
+  const [gridBaseMidi, setGridBaseMidi] = useState<number>(60); // C4..E5 default
   const [bars, setBars] = useState(4);
   const [quantize, setQuantize] = useState<QuantizeGrid>(2);
   const [countInEnabled, setCountInEnabled] = useState(true);
@@ -407,51 +414,209 @@ export function PhraseLooper({
         </button>
       </div>
 
-      {/* SVG Piano-Roll Loop Timeline */}
-      <svg
-        viewBox="0 0 600 130"
-        className="looper-svg"
-        role="img"
-        aria-label={`Phrase looper timeline, ${notes.length} recorded notes across ${bars} bars`}
-      >
-        <title>Phrase Looper Piano Roll</title>
-        <rect x="0" y="0" width="600" height="130" rx="8" className="looper-bg" />
-        {/* Vertical beat & bar lines */}
-        {Array.from({ length: loopBeats + 1 }, (_, b) => {
-          const x = (b / loopBeats) * 600;
-          const isBar = b % 4 === 0;
-          return (
-            <line
-              key={`b-${b}`}
-              x1={x}
-              y1={0}
-              x2={x}
-              y2={130}
-              className={isBar ? 'looper-bar-line' : 'looper-beat-line'}
-            />
-          );
-        })}
-        {/* Recorded note rectangles */}
-        {notes.map((n) => {
-          const x = (n.startBeat / loopBeats) * 600;
-          const w = Math.max(6, (n.durationBeats / loopBeats) * 600);
-          const normY = 1 - (n.midi - minMidi) / pitchSpan;
-          const y = 10 + normY * 104;
-          return (
-            <rect key={n.id} x={x} y={y} width={w} height={8} rx={3} className="looper-note" />
-          );
-        })}
-        {/* Playhead */}
-        {(status === 'playing' || status === 'recording') && (
-          <line
-            x1={(playheadBeat / loopBeats) * 600}
-            y1={0}
-            x2={(playheadBeat / loopBeats) * 600}
-            y2={130}
-            className="looper-playhead"
-          />
+      {/* View Switcher: Timeline vs Interactive Piano-Roll Grid Editor */}
+      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+        <div className="sub-switcher" role="group" aria-label="Riff editor view">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={viewMode === 'timeline'}
+            onClick={() => setViewMode('timeline')}
+          >
+            Timeline View
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={viewMode === 'grid'}
+            onClick={() => setViewMode('grid')}
+          >
+            Edit Grid
+          </button>
+        </div>
+
+        {viewMode === 'grid' && (
+          <div className="controls-row">
+            <div className="sub-switcher" role="group" aria-label="Grid brush hand">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={gridHand === 'rh'}
+                onClick={() => setGridHand('rh')}
+              >
+                RH Brush
+              </button>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={gridHand === 'lh'}
+                onClick={() => setGridHand('lh')}
+              >
+                LH Brush
+              </button>
+            </div>
+            <label className="control-field" htmlFor="grid-dur-select">
+              <span>Len</span>
+              <select
+                id="grid-dur-select"
+                value={gridNoteDur}
+                onChange={(e) => setGridNoteDur(Number(e.target.value))}
+              >
+                <option value={0.5}>1/8 (0.5b)</option>
+                <option value={1}>1/4 (1b)</option>
+                <option value={2}>1/2 (2b)</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={gridBaseMidi <= 48}
+              onClick={() => setGridBaseMidi((m) => Math.max(48, m - 12))}
+            >
+              − Oct
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={gridBaseMidi >= 72}
+              onClick={() => setGridBaseMidi((m) => Math.min(72, m + 12))}
+            >
+              + Oct
+            </button>
+          </div>
         )}
-      </svg>
+      </div>
+
+      {viewMode === 'timeline' ? (
+        /* SVG Piano-Roll Loop Timeline */
+        <svg
+          viewBox="0 0 600 130"
+          className="looper-svg"
+          role="img"
+          aria-label={`Phrase looper timeline, ${notes.length} recorded notes across ${bars} bars`}
+        >
+          <title>Phrase Looper Piano Roll</title>
+          <rect x="0" y="0" width="600" height="130" rx="8" className="looper-bg" />
+          {/* Vertical beat & bar lines */}
+          {Array.from({ length: loopBeats + 1 }, (_, b) => {
+            const x = (b / loopBeats) * 600;
+            const isBar = b % 4 === 0;
+            return (
+              <line
+                key={`b-${b}`}
+                x1={x}
+                y1={0}
+                x2={x}
+                y2={130}
+                className={isBar ? 'looper-bar-line' : 'looper-beat-line'}
+              />
+            );
+          })}
+          {/* Recorded note rectangles */}
+          {notes.map((n) => {
+            const x = (n.startBeat / loopBeats) * 600;
+            const w = Math.max(6, (n.durationBeats / loopBeats) * 600);
+            const normY = 1 - (n.midi - minMidi) / pitchSpan;
+            const y = 10 + normY * 104;
+            return (
+              <rect key={n.id} x={x} y={y} width={w} height={8} rx={3} className="looper-note" />
+            );
+          })}
+          {/* Playhead */}
+          {(status === 'playing' || status === 'recording') && (
+            <line
+              x1={(playheadBeat / loopBeats) * 600}
+              y1={0}
+              x2={(playheadBeat / loopBeats) * 600}
+              y2={130}
+              className="looper-playhead"
+            />
+          )}
+        </svg>
+      ) : (
+        /* Interactive Clickable Piano-Roll Grid Editor */
+        <div className="pianoroll-grid-wrap" aria-label="Interactive piano roll grid editor">
+          {(() => {
+            const gridStep = bars >= 8 ? 1 : 0.5;
+            const colCount = Math.round(loopBeats / gridStep);
+            const rows = Array.from({ length: 13 }, (_, i) => gridBaseMidi + 12 - i);
+            return (
+              <div className="pianoroll-grid">
+                {rows.map((midi) => {
+                  const sp = formatMidiSimple(midi);
+                  const isBlack = [1, 3, 6, 8, 10].includes(midi % 12);
+                  return (
+                    <div key={`pr-row-${midi}`} className={`pr-row ${isBlack ? 'is-black-row' : ''}`}>
+                      <span className="pr-pitch-label">{sp.label}</span>
+                      <div
+                        className="pr-cells"
+                        style={{ gridTemplateColumns: `repeat(${colCount}, minmax(18px, 1fr))` }}
+                      >
+                        {Array.from({ length: colCount }, (_, col) => {
+                          const beat = col * gridStep;
+                          const hit = notes.find(
+                            (n) => n.midi === midi && Math.abs(n.startBeat - beat) < 0.05,
+                          );
+                          const hand = hit ? hit.hand ?? (hit.midi >= 60 ? 'rh' : 'lh') : null;
+                          const isBarStart = beat % 4 === 0;
+                          return (
+                            <button
+                              key={`c-${midi}-${col}`}
+                              type="button"
+                              className={`pr-cell ${isBarStart ? 'is-bar-start' : ''} ${
+                                hit ? `is-filled is-${hand}` : ''
+                              }`}
+                              aria-pressed={Boolean(hit)}
+                              aria-label={`${sp.label} at beat ${beat + 1}${hit ? ` (${hand?.toUpperCase()}, click to remove)` : ', click to add'}`}
+                              onClick={() => {
+                                const res = toggleGridNote(
+                                  notes,
+                                  midi,
+                                  beat,
+                                  gridNoteDur,
+                                  gridHand,
+                                  takeCounter,
+                                );
+                                setNotes(res.notes);
+                                if (res.added) {
+                                  pianoEngine.playChord([midi], 320, 0);
+                                }
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
+          {notes.length > 0 && (
+            <div className="harmony-bar-pills" style={{ marginBlockStart: '0.45rem' }}>
+              <span className="muted" style={{ fontSize: '0.72rem' }}>
+                Click any note pill to flip RH/LH:
+              </span>
+              {notes.slice(0, 16).map((n) => {
+                const h = n.hand ?? (n.midi >= 60 ? 'rh' : 'lh');
+                return (
+                  <button
+                    key={`flip-${n.id}`}
+                    type="button"
+                    className={`note-pill ${h === 'rh' ? 'is-root' : 'is-chord'}`}
+                    style={{ cursor: 'pointer', border: 'none' }}
+                    onClick={() => setNotes((prev) => flipRecordedNoteHand(prev, n.id))}
+                    title="Click to flip Right Hand / Left Hand"
+                  >
+                    {formatMidiSimple(n.midi).label} ({h.toUpperCase()})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {riffSummary.detectedChords.length > 0 && (
         <div className="harmony-bar-pills" aria-label="Auto-detected riff chords">

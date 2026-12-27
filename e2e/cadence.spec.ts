@@ -27,13 +27,16 @@ test.describe('Cadence E2E & Visual QA', () => {
     );
     expect(desktopOverflow).toBe(true);
 
-    // Chords: pick Shell voicing & press keyboard note C4 -> detector updates
+    // Chords: pick Shell voicing & test Voice-Leading Arcs on substitution
     await page.getByRole('button', { name: 'Shell (3–7)' }).click();
+    await page.getByRole('button', { name: 'Arcs' }).first().click();
+    await expect(page.locator('svg.vl-svg')).toBeVisible();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-chords-light.png`, fullPage: true });
 
-    // Switch to Progressions -> verify Accompaniment Pattern Coach -> Lead Sheets -> verify parsed JRPG chart
+    // Switch to Progressions -> verify Voice-Leading Arcs & Accompaniment Pattern Coach -> Lead Sheets
     await page.getByRole('tab', { name: 'Progressions' }).click();
+    await expect(page.locator('svg.vl-svg')).toBeVisible();
     await expect(page.getByRole('button', { name: /Practice Pattern in Songs/ })).toBeVisible();
     await page.locator('#comping-select').selectOption('synthwave');
     await page.getByRole('button', { name: 'Lead Sheets' }).click();
@@ -42,12 +45,17 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
 
-    // Verify Phrase Looper / MIDI Riff Composer with title, Count-in & Share Riff button
+    // Verify Phrase Looper / MIDI Riff Composer with Edit Grid, title, Count-in & Share Riff button
     await page.getByRole('button', { name: 'Phrase Looper' }).click();
     await expect(page.getByText('MIDI Riff Composer & Phrase Looper')).toBeVisible();
     await expect(page.locator('#riff-title-input')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Count-in On' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Share Riff/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit Grid' }).click();
+    await expect(page.locator('.pianoroll-grid')).toBeVisible();
+    await page.locator('.pr-cell').first().click();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${QA_DIR}/desktop-pianoroll-grid.png`, fullPage: true });
 
     // Verify Improv Jam Playground (Scale + Guide-Tone highlighter)
     await page.getByRole('button', { name: 'Improv Jam' }).click();
@@ -147,13 +155,17 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.locator('#preset-select')).toHaveValue('sampled');
     await page.waitForTimeout(150);
 
-    // Switch to Lessons & Scales -> verify Study Plan, Why It Works, and JRPG Piano Craft track
+    // Switch to Lessons & Scales -> verify Study Plan, JRPG Piano Craft & Hand Independence Lab
     await page.getByRole('tab', { name: 'Lessons & Scales' }).click();
     await expect(page.getByText("Today's Study Plan")).toBeVisible();
     await expect(page.getByText('Why It Works')).toBeVisible();
     await page.getByRole('button', { name: /^JRPG Piano Craft \(\d+\/4\)$/ }).click();
     await expect(page.getByRole('button', { name: /Chrono Cross 6\/8 Celtic Dorian/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /FF-Style Descending Bass Ballads/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Hand Independence' }).click();
+    await expect(page.getByText('2-Against-3 Polyrhythm ("Nice Cup of Tea")')).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-hand-independence.png`, fullPage: true });
 
     // Switch to Practice -> Read Phrases -> verify PhraseStaff SVG, Grand Staff & Progressive Tiers
     await page.getByRole('tab', { name: 'Practice' }).click();
@@ -169,11 +181,21 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByText('CRYS BELL')).toBeVisible();
     await expect(page.getByText('CELT HARP')).toBeVisible();
     await expect(page.getByText('CHRONO PAD')).toBeVisible();
-    await expect(page.getByText('VAPOR EP')).toBeVisible();
+    await expect(page.getByText('VAPOR EP', { exact: true })).toBeVisible();
     await expect(page.getByText('NEON BRASS')).toBeVisible();
     await page.getByRole('button', { name: 'Audition VAPOR EP in browser' }).click();
+    await page.getByRole('button', { name: 'Play Live' }).first().click();
+    await expect(page.locator('#preset-select')).toHaveValue('dx7');
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-fm1-vaporwave.png`, fullPage: true });
+
+    // Verify Guided Practice Routine Timer opens, starts, and ends cleanly
+    await page.getByRole('button', { name: /Routine/ }).click();
+    await expect(page.locator('#routine-picker-popover')).toBeVisible();
+    await page.locator('#routine-picker-popover').getByRole('button', { name: 'Start' }).first().click();
+    await expect(page.getByLabel('Active guided practice routine')).toBeVisible();
+    await page.getByRole('button', { name: 'End', exact: true }).click();
+    await page.getByRole('tab', { name: 'FM-1 Patches' }).click();
     await page.getByRole('button', { name: /Live DX7 Editor/ }).click();
     await expect(page.getByText('OP1', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Audition Edit/ })).toBeVisible();
