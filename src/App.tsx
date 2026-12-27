@@ -97,7 +97,13 @@ const TABS: readonly { id: TabId; label: string }[] = [
 ];
 
 export function App() {
-  const { preference: themePreference, systemScheme, setPreference: setThemePreference } = useTheme();
+  const {
+    preference: themePreference,
+    systemScheme,
+    themeStyle,
+    setPreference: setThemePreference,
+    setThemeStyle,
+  } = useTheme();
   const {
     state: progress,
     markLessonComplete,
@@ -115,6 +121,7 @@ export function App() {
   } = useLocalProgress();
 
   const [activeTab, setActiveTab] = useState<TabId>('chords');
+  const [focusMode, setFocusMode] = useState(false);
   const [startMidi, setStartMidi] = useState(48); // C3
   const layoutMode = progress.keyboardLayout;
   const typingBaseMidi = Math.max(36, Math.min(72, startMidi + 12));
@@ -678,77 +685,153 @@ export function App() {
           ? 'MIDI Unavailable'
           : 'Connect MIDI / BLE';
 
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusMode]);
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${focusMode ? 'is-focus-mode' : ''}`}>
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to main content
       </a>
 
-      <header className="app-header">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
-              <path d="M8.5 4v16M15.5 4v16" stroke="currentColor" strokeWidth="1.6" />
-              <rect x="6.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
-              <rect x="13.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
-            </svg>
+      {focusMode ? (
+        <header className="focus-bar" aria-label="Focus mode controls">
+          <div className="controls-row">
+            <strong style={{ fontSize: '0.95rem' }}>
+              {activeTab === 'songs'
+                ? `${transposedActiveSong.title} · ${transposedActiveSong.keyLabel}`
+                : `Cadence · ${TABS.find((t) => t.id === activeTab)?.label ?? 'Studio'}`}
+            </strong>
+            {activeTab === 'songs' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    if (songSession.finished) {
+                      setSongRestartToken((t) => t + 1);
+                      setSongSession((prev) => ({ ...prev, finished: false, isPlaying: true }));
+                    } else {
+                      setSongSession((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+                    }
+                  }}
+                >
+                  {songSession.isPlaying ? '❚❚ Pause' : songSession.finished ? '↻ Play Again' : '▶ Start'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    pianoEngine.releaseAll();
+                    setSongSession((prev) => ({ ...prev, isPlaying: false, finished: false }));
+                    setSongRestartToken((t) => t + 1);
+                  }}
+                >
+                  Restart
+                </button>
+                <span className="muted" style={{ fontSize: '0.78rem' }}>
+                  {Math.round(songSession.tempoScale * 100)}%
+                </span>
+              </>
+            )}
           </div>
-          <div>
-            <h1 className="brand-title">Cadence</h1>
-            <p className="brand-subtitle">Interactive Piano &amp; Chord Studio</p>
+          <div className="controls-row">
+            <button type="button" className="btn btn-sm" onClick={openSettings}>
+              Settings
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setFocusMode(false)}
+            >
+              Exit Focus
+            </button>
           </div>
-        </div>
+        </header>
+      ) : (
+        <header className="app-header">
+          <div className="brand">
+            <div className="brand-mark" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
+                <path d="M8.5 4v16M15.5 4v16" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="6.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
+                <rect x="13.5" y="4" width="4" height="9.5" rx="1" fill="currentColor" />
+              </svg>
+            </div>
+            <div>
+              <h1 className="brand-title">Cadence</h1>
+              <p className="brand-subtitle">Interactive Piano &amp; Chord Studio</p>
+            </div>
+          </div>
 
-        <div className="header-actions">
-          <button
-            type="button"
-            className={`status-pill ${midi.anyInputConnected ? 'is-connected' : ''}`}
-            onClick={openSettings}
-          >
-            <span className="badge-dot" aria-hidden="true" />
-            {headerMidiLabel}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={openSettings}>
-            Settings &amp; Hardware
-          </button>
-        </div>
-      </header>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={focusMode}
+              onClick={() => setFocusMode(true)}
+            >
+              Focus
+            </button>
+            <button
+              type="button"
+              className={`status-pill ${midi.anyInputConnected ? 'is-connected' : ''}`}
+              onClick={openSettings}
+            >
+              <span className="badge-dot" aria-hidden="true" />
+              {headerMidiLabel}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={openSettings}>
+              Settings &amp; Hardware
+            </button>
+          </div>
+        </header>
+      )}
 
       <main id="main-content" className="app-main">
         {/* Accessible Mode Tablist */}
-        <div className="mode-tablist" role="tablist" aria-label="Learning studios">
-          {TABS.map((tab, idx) => {
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabRefs.current[idx] = el;
-                }}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                className="mode-tab"
-                aria-selected={selected}
-                aria-controls={`panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => switchTab(tab.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        {!focusMode && (
+          <div className="mode-tablist" role="tablist" aria-label="Learning studios">
+            {TABS.map((tab, idx) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  id={`tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  className="mode-tab"
+                  aria-selected={selected}
+                  aria-controls={`panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => switchTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Active Workspace Panel */}
-        <div
-          id={`panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`tab-${activeTab}`}
-          className="workspace-panel"
-        >
+        {!focusMode && (
+          <div
+            id={`panel-${activeTab}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${activeTab}`}
+            className="workspace-panel"
+          >
           {activeTab === 'chords' && (
             <ChordExplorer
               rootPc={chordRootPc}
@@ -972,6 +1055,7 @@ export function App() {
                 setSongSession((prev) => ({ ...prev, isPlaying: false, finished: false }));
                 setSongRestartToken((t) => t + 1);
               }}
+              onToggleFocusMode={() => setFocusMode((v) => !v)}
             />
           )}
 
@@ -1055,7 +1139,8 @@ export function App() {
           )}
             </Suspense>
           )}
-        </div>
+          </div>
+        )}
 
         {/* Instrument Console + Piano Keyboard */}
         <div className="instrument-stage">
@@ -1150,27 +1235,31 @@ export function App() {
         </div>
       </main>
 
-      <footer className="app-footer">
-        <div className="footer-shortcuts">
-          <span>
-            Play keys: <kbd>A</kbd>–<kbd>&apos;</kbd> white · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd>{' '}
-            <kbd>Y</kbd> <kbd>U</kbd> black
-          </span>
-          <span>
-            Octave: <kbd>Z</kbd>/<kbd>X</kbd>
-          </span>
-          <span>
-            Sustain: <kbd>Space</kbd>
-          </span>
-        </div>
-        <span>Works offline · USB &amp; Bluetooth BLE-MIDI ready</span>
-      </footer>
+      {!focusMode && (
+        <footer className="app-footer">
+          <div className="footer-shortcuts">
+            <span>
+              Play keys: <kbd>A</kbd>–<kbd>&apos;</kbd> white · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd>{' '}
+              <kbd>Y</kbd> <kbd>U</kbd> black
+            </span>
+            <span>
+              Octave: <kbd>Z</kbd>/<kbd>X</kbd>
+            </span>
+            <span>
+              Sustain: <kbd>Space</kbd>
+            </span>
+          </div>
+          <span>Works offline · USB &amp; Bluetooth BLE-MIDI ready</span>
+        </footer>
+      )}
 
       <SettingsDialog
         dialogRef={settingsDialogRef}
         themePreference={themePreference}
         systemScheme={systemScheme}
+        themeStyle={themeStyle}
         onThemeChange={setThemePreference}
+        onThemeStyleChange={setThemeStyle}
         keyboardLayout={layoutMode}
         onKeyboardLayoutChange={(mode) => updatePreference('keyboardLayout', mode)}
         autoOctaveFollow={progress.autoOctaveFollow}

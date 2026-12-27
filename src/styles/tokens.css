@@ -10,72 +10,136 @@
       color-scheme: light;
     }
 
-    /* Raw palette tokens */
-    --bg-canvas-light: #f6f2ea;
-    --bg-canvas-dark: #151210;
+    /* Clean Vaporwave palette (default) */
+    --bg-canvas-light: #f4eeff;
+    --bg-canvas-dark: #0b0717;
 
-    --bg-surface-light: #fffdf8;
-    --bg-surface-dark: #1f1a17;
+    --bg-surface-light: #fdfbff;
+    --bg-surface-dark: #140e27;
 
-    --bg-subtle-light: #ece5d8;
-    --bg-subtle-dark: #2a231f;
+    --bg-subtle-light: #ebe2fc;
+    --bg-subtle-dark: #1d1538;
 
     --bg-elevated-light: #ffffff;
-    --bg-elevated-dark: #28211c;
+    --bg-elevated-dark: #231943;
 
-    --ink-primary-light: #1e1915;
-    --ink-primary-dark: #f4eee5;
+    --ink-primary-light: #1e1336;
+    --ink-primary-dark: #f7f2ff;
 
-    --ink-secondary-light: #574b40;
-    --ink-secondary-dark: #c5b9aa;
+    --ink-secondary-light: #4e3b73;
+    --ink-secondary-dark: #c9bce6;
 
-    --ink-muted-light: #695c50;
-    --ink-muted-dark: #a69989;
+    --ink-muted-light: #685391;
+    --ink-muted-dark: #a292c7;
 
-    --border-subtle-light: #d7ccba;
-    --border-subtle-dark: #40352d;
+    --border-subtle-light: #d8c8f5;
+    --border-subtle-dark: #332559;
 
-    --border-strong-light: #8d7f6c;
-    --border-strong-dark: #756558;
+    --border-strong-light: #9377c9;
+    --border-strong-dark: #5c4396;
 
-    --accent-light: #a84b08;
-    --accent-dark: #f2a65a;
-    --accent-hover-light: #893b05;
-    --accent-hover-dark: #f7be82;
+    --accent-light: #b81d8a;
+    --accent-dark: #ff5fd2;
+    --accent-hover-light: #96146f;
+    --accent-hover-dark: #ff85de;
     --accent-ink-light: #ffffff;
-    --accent-ink-dark: #1f1308;
-    --accent-tint-light: #faeadd;
-    --accent-tint-dark: #3d2817;
+    --accent-ink-dark: #1a061c;
+    --accent-tint-light: #fce6f6;
+    --accent-tint-dark: #38153d;
 
-    --secondary-light: #145c70;
-    --secondary-dark: #67c7db;
+    --secondary-light: #0a6e82;
+    --secondary-dark: #32e8f0;
     --secondary-ink-light: #ffffff;
-    --secondary-ink-dark: #07222a;
-    --secondary-tint-light: #e2f1f5;
-    --secondary-tint-dark: #14323b;
+    --secondary-ink-dark: #041d24;
+    --secondary-tint-light: #e0f7fb;
+    --secondary-tint-dark: #0e303e;
 
-    --success-light: #176942;
-    --success-dark: #6fd19f;
-    --success-tint-light: #e2f4ea;
-    --success-tint-dark: #143323;
+    --success-light: #0f704e;
+    --success-dark: #4df7b4;
+    --success-tint-light: #dff7ee;
+    --success-tint-dark: #0e332a;
 
-    --danger-light: #9e2a2b;
-    --danger-dark: #f28482;
-    --danger-tint-light: #fbe7e7;
-    --danger-tint-dark: #3a1a1a;
+    --danger-light: #b81d43;
+    --danger-dark: #ff6b8b;
+    --danger-tint-light: #fde6ec;
+    --danger-tint-dark: #3b1422;
 
-    --focus-light: #0057b8;
-    --focus-dark: #7cc4ff;
+    --focus-light: #6d28d9;
+    --focus-dark: #63f5ff;
 
-    --piano-case-light: #2b211a;
-    --piano-case-dark: #0d0a08;
-    --piano-felt-light: #7c241d;
-    --piano-felt-dark: #8c2a22;
+    --piano-case-light: #1a1030;
+    --piano-case-dark: #080512;
+    --piano-felt-light: #d926a9;
+    --piano-felt-dark: #ff3cac;
 
-    --scrollbar-track-light: #ebe3d6;
-    --scrollbar-track-dark: #1c1714;
-    --scrollbar-thumb-light: #7c6f5e;
-    --scrollbar-thumb-dark: #807264;
+    --scrollbar-track-light: #e7dcfa;
+    --scrollbar-track-dark: #120c22;
+    --scrollbar-thumb-light: #8d73be;
+    --scrollbar-thumb-dark: #59418f;
+
+    /* Ambient twilight glow layers */
+    --ambient-bg-light:
+      radial-gradient(920px 480px at 8% -6%, rgba(255, 95, 210, 0.14), transparent 62%),
+      radial-gradient(840px 440px at 94% 4%, rgba(50, 232, 240, 0.16), transparent 60%);
+    --ambient-bg-dark:
+      radial-gradient(960px 520px at 10% -8%, rgba(255, 60, 172, 0.16), transparent 60%),
+      radial-gradient(880px 480px at 92% 0%, rgba(50, 232, 240, 0.13), transparent 58%);
+
+    /* Optional Classic Warm Studio override */
+    &[data-style="studio"] {
+      --bg-canvas-light: #f6f2ea;
+      --bg-canvas-dark: #151210;
+      --bg-surface-light: #fffdf8;
+      --bg-surface-dark: #1f1a17;
+      --bg-subtle-light: #ece5d8;
+      --bg-subtle-dark: #2a231f;
+      --bg-elevated-light: #ffffff;
+      --bg-elevated-dark: #28211c;
+      --ink-primary-light: #1e1915;
+      --ink-primary-dark: #f4eee5;
+      --ink-secondary-light: #574b40;
+      --ink-secondary-dark: #c5b9aa;
+      --ink-muted-light: #695c50;
+      --ink-muted-dark: #a69989;
+      --border-subtle-light: #d7ccba;
+      --border-subtle-dark: #40352d;
+      --border-strong-light: #8d7f6c;
+      --border-strong-dark: #756558;
+      --accent-light: #a84b08;
+      --accent-dark: #f2a65a;
+      --accent-hover-light: #893b05;
+      --accent-hover-dark: #f7be82;
+      --accent-ink-light: #ffffff;
+      --accent-ink-dark: #1f1308;
+      --accent-tint-light: #faeadd;
+      --accent-tint-dark: #3d2817;
+      --secondary-light: #145c70;
+      --secondary-dark: #67c7db;
+      --secondary-ink-light: #ffffff;
+      --secondary-ink-dark: #07222a;
+      --secondary-tint-light: #e2f1f5;
+      --secondary-tint-dark: #14323b;
+      --success-light: #176942;
+      --success-dark: #6fd19f;
+      --success-tint-light: #e2f4ea;
+      --success-tint-dark: #143323;
+      --danger-light: #9e2a2b;
+      --danger-dark: #f28482;
+      --danger-tint-light: #fbe7e7;
+      --danger-tint-dark: #3a1a1a;
+      --focus-light: #0057b8;
+      --focus-dark: #7cc4ff;
+      --piano-case-light: #2b211a;
+      --piano-case-dark: #0d0a08;
+      --piano-felt-light: #7c241d;
+      --piano-felt-dark: #8c2a22;
+      --scrollbar-track-light: #ebe3d6;
+      --scrollbar-track-dark: #1c1714;
+      --scrollbar-thumb-light: #7c6f5e;
+      --scrollbar-thumb-dark: #807264;
+      --ambient-bg-light: none;
+      --ambient-bg-dark: none;
+    }
 
     /* Default (light) semantic tokens for non-light-dark() browsers */
     --color-canvas: var(--bg-canvas-light);
@@ -103,6 +167,7 @@
     --color-piano-felt: var(--piano-felt-light);
     --color-scrollbar-track: var(--scrollbar-track-light);
     --color-scrollbar-thumb: var(--scrollbar-thumb-light);
+    --ambient-bg: var(--ambient-bg-light);
 
     @media (prefers-color-scheme: dark) {
       --color-canvas: var(--bg-canvas-dark);
@@ -130,6 +195,7 @@
       --color-piano-felt: var(--piano-felt-dark);
       --color-scrollbar-track: var(--scrollbar-track-dark);
       --color-scrollbar-thumb: var(--scrollbar-thumb-dark);
+      --ambient-bg: var(--ambient-bg-dark);
     }
 
     &:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -158,6 +224,11 @@
       --color-piano-felt: var(--piano-felt-dark);
       --color-scrollbar-track: var(--scrollbar-track-dark);
       --color-scrollbar-thumb: var(--scrollbar-thumb-dark);
+      --ambient-bg: var(--ambient-bg-dark);
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      --ambient-bg: var(--ambient-bg-light);
     }
 
     @supports (color: light-dark(white, black)) {
@@ -189,7 +260,7 @@
     }
 
     /* Typography & Spacing tokens */
-    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
     --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
@@ -200,15 +271,19 @@
     --text-xl: clamp(1.25rem, 1.05rem + 0.7vw, 1.65rem);
     --text-display: clamp(1.5rem, 1.15rem + 1.2vw, 2.25rem);
 
-    --radius-xs: 6px;
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
+    --radius-xs: 7px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
     --radius-pill: 999px;
 
-    --shadow-sm: 0 1px 2px color-mix(in oklab, black 10%, transparent);
-    --shadow-md: 0 4px 16px color-mix(in oklab, black 12%, transparent);
-    --shadow-piano: 0 14px 36px color-mix(in oklab, black 26%, transparent);
+    --shadow-sm: 0 2px 8px color-mix(in oklab, black 14%, transparent);
+    --shadow-md: 0 8px 26px color-mix(in oklab, black 22%, transparent);
+    --shadow-piano:
+      0 18px 44px color-mix(in oklab, black 38%, transparent),
+      0 0 28px color-mix(in oklab, var(--color-accent) 14%, transparent);
+    --glow-accent: 0 0 18px color-mix(in oklab, var(--color-accent) 34%, transparent);
+    --glow-secondary: 0 0 16px color-mix(in oklab, var(--color-secondary) 28%, transparent);
 
     accent-color: var(--color-accent);
     scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
@@ -249,6 +324,7 @@
       --color-secondary: Highlight;
       --color-secondary-ink: HighlightText;
       --color-focus: Highlight;
+      --ambient-bg: none;
     }
   }
 }

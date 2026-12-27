@@ -32,16 +32,30 @@
     inline-size: 2.35rem;
     block-size: 2.35rem;
     border-radius: var(--radius-sm);
-    background-color: var(--color-accent);
+    background: linear-gradient(135deg, var(--color-accent), var(--color-secondary));
     color: var(--color-accent-ink);
+    box-shadow: var(--glow-accent);
     flex-shrink: 0;
   }
 
   .brand-title {
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     font-size: var(--text-xl);
-    font-weight: 700;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, var(--color-ink) 20%, var(--color-accent) 72%, var(--color-secondary) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  :root[data-style="studio"] .brand-title {
+    font-family: var(--font-serif);
     letter-spacing: -0.02em;
+    text-transform: none;
+    background: none;
+    color: var(--color-ink);
   }
 
   .brand-subtitle {
@@ -100,19 +114,40 @@
     &[aria-selected="true"] {
       background-color: var(--color-surface);
       color: var(--color-ink);
-      border: 1px solid var(--color-border-strong);
-      box-shadow: var(--shadow-sm);
+      border: 1px solid color-mix(in oklab, var(--color-accent) 55%, var(--color-border-strong));
+      box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--color-accent);
     }
   }
 
   .workspace-panel {
     container-type: inline-size;
-    background-color: var(--color-surface);
+    background-color: color-mix(in oklab, var(--color-surface) 92%, transparent);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     padding: clamp(0.875rem, 2vw, 1.35rem);
     box-shadow: var(--shadow-sm);
     min-inline-size: 0;
+  }
+
+  /* Focus Mode (Zen Practice) */
+  .app-shell.is-focus-mode {
+    grid-template-rows: auto 1fr;
+    padding-block: 0.65rem 1rem;
+  }
+
+  .focus-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem 1rem;
+    padding: 0.55rem 0.9rem;
+    background-color: color-mix(in oklab, var(--color-surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in oklab, var(--color-accent) 45%, var(--color-border));
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
   }
 
   /* Instrument Console + Piano Stage */
@@ -126,10 +161,11 @@
   .live-hud {
     container-type: inline-size;
     display: grid;
-    grid-template-columns: minmax(190px, 1fr) minmax(240px, 1.1fr) minmax(260px, 1.35fr);
+    grid-template-columns: minmax(190px, 1fr) minmax(240px, 1.05fr) minmax(250px, 1.25fr);
     gap: 0.875rem;
-    padding: 0.85rem 1rem;
-    background-color: var(--color-surface);
+    padding: 0.75rem 1rem;
+    background-color: color-mix(in oklab, var(--color-surface) 92%, transparent);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);

@@ -216,7 +216,7 @@ export function LiveHud({
         />
       </div>
 
-      {/* Instrument Controls */}
+      {/* Instrument Controls (streamlined 2 rows + native popover for secondary toggles) */}
       <div className="hud-controls">
         <div className="controls-row">
           <button
@@ -241,34 +241,6 @@ export function LiveHud({
             + Oct
           </button>
 
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={layoutMode === '27-fm1'}
-            onClick={onToggleLayout}
-            title="Switch between 37-key studio and 27-key M-VAVE FM-1 layout"
-          >
-            {layoutMode === '27-fm1' ? 'FM-1 (27)' : '37 Keys'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={sustainDown}
-            onClick={onToggleSustain}
-          >
-            Sustain {sustainDown ? 'On' : 'Off'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={onStopSound}
-            aria-label="Stop all playing sound"
-          >
-            Stop
-          </button>
-        </div>
-
-        <div className="controls-row">
           <label className="control-field" htmlFor="preset-select">
             <span>Tone</span>
             <select
@@ -294,70 +266,9 @@ export function LiveHud({
                     : 'Loads on play'}
             </span>
           )}
-
-          <label className="control-field" htmlFor="label-select">
-            <span>Labels</span>
-            <select
-              id="label-select"
-              value={labelMode}
-              onChange={(e) => onLabelModeChange(e.target.value as LabelMode)}
-            >
-              <option value="notes">Notes</option>
-              <option value="intervals">Intervals</option>
-              <option value="keys">Shortcuts</option>
-              <option value="off">Off</option>
-            </select>
-          </label>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={showFingering}
-            onClick={onToggleFingering}
-          >
-            Fingers
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={synthEnabled}
-            onClick={onToggleSynth}
-          >
-            Synth {synthEnabled ? 'On' : 'Off'}
-          </button>
         </div>
 
         <div className="controls-row">
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={muted}
-            onClick={onToggleMute}
-          >
-            {muted ? 'Unmute' : 'Mute'}
-          </button>
-          <label className="control-field" htmlFor="volume-slider">
-            <span className="visually-hidden">Volume</span>
-            <input
-              id="volume-slider"
-              className="volume-slider"
-              type="range"
-              min="0"
-              max="1"
-              step="0.02"
-              value={muted ? 0 : volume}
-              aria-label="Master volume"
-              onChange={(e) => onVolumeChange(Number(e.target.value))}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={typingEnabled}
-            onClick={onToggleTyping}
-          >
-            Keys {typingEnabled ? 'On' : 'Off'}
-          </button>
           <button
             type="button"
             className={`btn btn-sm ${isRecording ? 'btn-danger' : 'btn-toggle'}`}
@@ -385,6 +296,24 @@ export function LiveHud({
               </button>
             </>
           )}
+
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary hud-popover-trigger"
+            popoverTarget="hud-controls-popover"
+          >
+            Controls ▾
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            onClick={onStopSound}
+            aria-label="Stop all playing sound"
+          >
+            Stop
+          </button>
+
           <button
             type="button"
             className={`status-pill ${anyInputConnected ? 'is-connected' : ''}`}
@@ -393,6 +322,111 @@ export function LiveHud({
             <span className="badge-dot" aria-hidden="true" />
             {midiBadgeLabel}
           </button>
+        </div>
+
+        {/* Secondary instrument toggles in native top-layer popover */}
+        <div
+          id="hud-controls-popover"
+          className="hud-popover"
+          popover="auto"
+        >
+          <div className="hud-popover-header">
+            <span className="field-label">Instrument &amp; Display</span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              popoverTarget="hud-controls-popover"
+              popoverTargetAction="hide"
+            >
+              Done
+            </button>
+          </div>
+
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={muted}
+              onClick={onToggleMute}
+            >
+              {muted ? 'Unmute' : 'Mute'}
+            </button>
+            <label className="control-field" htmlFor="volume-slider" style={{ flex: '1 1 120px' }}>
+              <span>Vol</span>
+              <input
+                id="volume-slider"
+                className="volume-slider"
+                style={{ inlineSize: '100%' }}
+                type="range"
+                min="0"
+                max="1"
+                step="0.02"
+                value={muted ? 0 : volume}
+                aria-label="Master volume"
+                onChange={(e) => onVolumeChange(Number(e.target.value))}
+              />
+            </label>
+          </div>
+
+          <div className="controls-row">
+            <label className="control-field" htmlFor="label-select">
+              <span>Labels</span>
+              <select
+                id="label-select"
+                value={labelMode}
+                onChange={(e) => onLabelModeChange(e.target.value as LabelMode)}
+              >
+                <option value="notes">Notes</option>
+                <option value="intervals">Intervals</option>
+                <option value="keys">Shortcuts</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={showFingering}
+              onClick={onToggleFingering}
+            >
+              Fingers
+            </button>
+          </div>
+
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={layoutMode === '27-fm1'}
+              onClick={onToggleLayout}
+              title="Switch between 37-key studio and 27-key M-VAVE FM-1 layout"
+            >
+              {layoutMode === '27-fm1' ? 'FM-1 (27)' : '37 Keys'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={sustainDown}
+              onClick={onToggleSustain}
+            >
+              Sustain {sustainDown ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={synthEnabled}
+              onClick={onToggleSynth}
+            >
+              Synth {synthEnabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={typingEnabled}
+              onClick={onToggleTyping}
+            >
+              Keys {typingEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
         </div>
       </div>
     </section>

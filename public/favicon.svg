@@ -1,7 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#a84b08"/>
-  <rect x="10" y="14" width="44" height="36" rx="5" fill="#fffdf8" stroke="#1e1915" stroke-width="3"/>
-  <path d="M24.5 14v36M39.5 14v36" stroke="#1e1915" stroke-width="2.5"/>
-  <rect x="19" y="14" width="11" height="21" rx="2.5" fill="#1e1915"/>
-  <rect x="34" y="14" width="11" height="21" rx="2.5" fill="#1e1915"/>
+  <defs>
+    <linearGradient id="vw" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5fd2"/>
+      <stop offset="100%" stop-color="#32e8f0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#vw)"/>
+  <rect x="10" y="14" width="44" height="36" rx="5" fill="#140e27" stroke="#f7f2ff" stroke-width="2.5"/>
+  <path d="M24.5 14v36M39.5 14v36" stroke="#f7f2ff" stroke-width="2"/>
+  <rect x="19" y="14" width="11" height="21" rx="2.5" fill="#ff5fd2"/>
+  <rect x="34" y="14" width="11" height="21" rx="2.5" fill="#32e8f0"/>
 </svg>

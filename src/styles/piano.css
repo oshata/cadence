@@ -14,10 +14,11 @@
     justify-content: space-between;
     padding-inline: 0.5rem;
     padding-block-end: 0.45rem;
-    color: #e6ddd0;
+    color: #efe7ff;
     font-size: var(--text-xs);
-    letter-spacing: 0.04em;
-    border-block-end: 5px solid var(--color-piano-felt);
+    letter-spacing: 0.05em;
+    border-block-end: 3px solid var(--color-piano-felt);
+    box-shadow: 0 2px 14px color-mix(in oklab, var(--color-piano-felt) 48%, transparent);
     margin-block-end: 2px;
   }
 
@@ -74,9 +75,9 @@
 
   .falling-notes-wrap {
     inline-size: 100%;
-    block-size: clamp(170px, 24dvh, 224px);
-    border-block-end: 2px solid color-mix(in oklab, white 22%, transparent);
-    background-color: #171310;
+    block-size: clamp(174px, 24dvh, 228px);
+    border-block-end: 2px solid color-mix(in oklab, var(--color-secondary) 35%, transparent);
+    background-color: #0b0618;
     overflow: hidden;
   }
 
@@ -88,7 +89,19 @@
     display: block;
     inline-size: 100%;
     block-size: 100%;
+    --roll-bg: #0b0618;
+    --roll-bg-mid: #160c2e;
+    --roll-bg-horizon: #291145;
+    --roll-rh: #ff5fd2;
+    --roll-lh: #32e8f0;
+    --roll-grid: rgba(164, 130, 255, 0.14);
+    --roll-hit: #4df7b4;
+  }
+
+  :root[data-style="studio"] .falling-notes-canvas {
     --roll-bg: #171310;
+    --roll-bg-mid: #1a1512;
+    --roll-bg-horizon: #211a15;
     --roll-rh: #f2a65a;
     --roll-lh: #67c7db;
     --roll-grid: rgba(255, 255, 255, 0.09);
@@ -134,28 +147,28 @@
     }
 
     &.is-role-root {
-      background: linear-gradient(180deg, #f9dfc8 0%, #fdebd9 60%, #f6caa0 100%);
-      box-shadow: inset 0 -5px 0 #a84b08;
+      background: linear-gradient(180deg, #ffe2f8 0%, #ffcef3 62%, #ff9be5 100%);
+      box-shadow: inset 0 -5px 0 #b81d8a, 0 0 12px rgba(255, 95, 210, 0.35);
     }
 
     &.is-role-chord,
     &.is-role-scale {
-      background: linear-gradient(180deg, #d7edf3 0%, #e6f4f8 62%, #b9dfe9 100%);
-      box-shadow: inset 0 -5px 0 #145c70;
+      background: linear-gradient(180deg, #dcfaff 0%, #c6f6ff 62%, #8aeef9 100%);
+      box-shadow: inset 0 -5px 0 #0a6e82, 0 0 12px rgba(50, 232, 240, 0.32);
     }
 
     &.is-role-bass {
-      background: linear-gradient(180deg, #e9e0f4 0%, #f2ecfa 62%, #d2c1e8 100%);
-      box-shadow: inset 0 -5px 0 #5b3b8c;
+      background: linear-gradient(180deg, #ece2ff 0%, #dfd0ff 62%, #c3a6ff 100%);
+      box-shadow: inset 0 -5px 0 #6d28d9;
     }
 
     &.is-role-wrong {
-      background: linear-gradient(180deg, #f8d7d7 0%, #fce8e8 70%, #efbcbc 100%);
-      box-shadow: inset 0 -5px 0 #9e2a2b;
+      background: linear-gradient(180deg, #ffdce6 0%, #ffc4d4 70%, #ff9ab5 100%);
+      box-shadow: inset 0 -5px 0 #b81d43;
     }
 
     &.is-pressed {
-      background: linear-gradient(180deg, #d8d1c4 0%, #ebe5da 92%, #d4cbbe 100%);
+      background: linear-gradient(180deg, #e5dcfa 0%, #f1ecff 92%, #d8ccf5 100%);
       box-shadow: inset 0 2px 5px color-mix(in oklab, black 22%, transparent);
 
       @media (prefers-reduced-motion: no-preference) {
@@ -164,13 +177,13 @@
     }
 
     &.is-pressed.is-highlighted {
-      background: linear-gradient(180deg, #b8e6cd 0%, #cff1de 70%, #8ad1ac 100%);
-      box-shadow: inset 0 -3px 0 #176942, inset 0 2px 4px color-mix(in oklab, black 18%, transparent);
+      background: linear-gradient(180deg, #c0fce4 0%, #8ffad0 70%, #4df7b4 100%);
+      box-shadow: inset 0 -4px 0 #0f704e, 0 0 16px rgba(77, 247, 180, 0.55);
     }
 
     &.is-pressed:not(.is-highlighted) {
-      background: linear-gradient(180deg, #f7d9b8 0%, #fbe6ce 70%, #eab986 100%);
-      box-shadow: inset 0 -3px 0 #a84b08, inset 0 2px 4px color-mix(in oklab, black 18%, transparent);
+      background: linear-gradient(180deg, #ffd4f4 0%, #ffafea 70%, #ff79dc 100%);
+      box-shadow: inset 0 -4px 0 #b81d8a, 0 0 16px rgba(255, 95, 210, 0.5);
     }
 
     &:focus-visible {
@@ -212,23 +225,23 @@
     }
 
     &.is-role-root {
-      background: linear-gradient(180deg, #c96018 0%, #9b4408 75%, #6e2e04 100%);
-      box-shadow: inset 0 -4px 0 #f7be82, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+      background: linear-gradient(180deg, #e83ab5 0%, #b81d8a 75%, #750d57 100%);
+      box-shadow: inset 0 -4px 0 #ff9be5, 0 0 12px rgba(255, 95, 210, 0.45);
     }
 
     &.is-role-chord,
     &.is-role-scale {
-      background: linear-gradient(180deg, #1d7e99 0%, #145c70 75%, #0d3c4a 100%);
-      box-shadow: inset 0 -4px 0 #8ad9eb, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+      background: linear-gradient(180deg, #12b8c9 0%, #0a6e82 75%, #06404d 100%);
+      box-shadow: inset 0 -4px 0 #7ef6ff, 0 0 12px rgba(50, 232, 240, 0.42);
     }
 
     &.is-role-bass {
-      background: linear-gradient(180deg, #744fad 0%, #563686 75%, #382159 100%);
-      box-shadow: inset 0 -4px 0 #d5bef3, 0 3px 6px color-mix(in oklab, black 50%, transparent);
+      background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 75%, #441694 100%);
+      box-shadow: inset 0 -4px 0 #d9c6ff, 0 3px 6px color-mix(in oklab, black 50%, transparent);
     }
 
     &.is-role-wrong {
-      background: linear-gradient(180deg, #c43a3c 0%, #942426 75%, #661718 100%);
+      background: linear-gradient(180deg, #e02b58 0%, #a3183b 75%, #690b22 100%);
     }
 
     &.is-pressed {
@@ -241,13 +254,13 @@
     }
 
     &.is-pressed.is-highlighted {
-      background: linear-gradient(180deg, #248a57 0%, #176942 80%, #10462c 100%);
-      box-shadow: inset 0 -3px 0 #9be5bf;
+      background: linear-gradient(180deg, #22d68d 0%, #0f704e 80%, #084731 100%);
+      box-shadow: inset 0 -3px 0 #8ffad0, 0 0 14px rgba(77, 247, 180, 0.55);
     }
 
     &.is-pressed:not(.is-highlighted) {
-      background: linear-gradient(180deg, #bd5a14 0%, #8f3f07 80%, #5e2703 100%);
-      box-shadow: inset 0 -3px 0 #f7be82;
+      background: linear-gradient(180deg, #e83ab5 0%, #a11778 80%, #660a4b 100%);
+      box-shadow: inset 0 -3px 0 #ff9be5, 0 0 14px rgba(255, 95, 210, 0.5);
     }
 
     &:focus-visible {
@@ -273,7 +286,7 @@
   }
 
   .key-badge.role-root {
-    background-color: #a84b08;
+    background-color: #b81d8a;
     color: #ffffff;
     border-radius: 4px;
     border-color: #ffffff;
@@ -281,19 +294,19 @@
 
   .key-badge.role-chord,
   .key-badge.role-scale {
-    background-color: #145c70;
+    background-color: #0a6e82;
     color: #ffffff;
     border-color: #ffffff;
   }
 
   .key-badge.role-bass {
-    background-color: #5b3b8c;
+    background-color: #6d28d9;
     color: #ffffff;
     border-color: #ffffff;
   }
 
   .key-badge.is-matched {
-    background-color: #176942;
+    background-color: #0f704e;
     color: #ffffff;
     border-color: #ffffff;
   }

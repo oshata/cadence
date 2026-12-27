@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { BleMidiStatus, MidiOutTarget, MidiPortInfo, MidiStatus } from '../audio/midiController';
-import type { ResolvedScheme, ThemePreference } from '../hooks/useTheme';
+import type { ResolvedScheme, ThemePreference, ThemeStyle } from '../hooks/useTheme';
 import { KEYBOARD_BINDINGS } from '../hooks/useKeyboardInput';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
 import { useOfflineStatus } from '../swRegister';
@@ -9,7 +9,9 @@ interface SettingsDialogProps {
   dialogRef: RefObject<HTMLDialogElement | null>;
   themePreference: ThemePreference;
   systemScheme: ResolvedScheme;
+  themeStyle: ThemeStyle;
   onThemeChange: (pref: ThemePreference) => void;
+  onThemeStyleChange: (style: ThemeStyle) => void;
   keyboardLayout: KeyboardLayoutMode;
   onKeyboardLayoutChange: (mode: KeyboardLayoutMode) => void;
   autoOctaveFollow: boolean;
@@ -46,7 +48,9 @@ export function SettingsDialog({
   dialogRef,
   themePreference,
   systemScheme,
+  themeStyle,
   onThemeChange,
+  onThemeStyleChange,
   keyboardLayout,
   onKeyboardLayoutChange,
   autoOctaveFollow,
@@ -176,6 +180,28 @@ export function SettingsDialog({
                 onChange={() => onThemeChange('dark')}
               />
               <span>Dark</span>
+            </label>
+          </div>
+          <div className="radio-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            <label className="radio-card">
+              <input
+                type="radio"
+                name="theme-style-pref"
+                value="vaporwave"
+                checked={themeStyle === 'vaporwave'}
+                onChange={() => onThemeStyleChange('vaporwave')}
+              />
+              <span>Vaporwave (Default)</span>
+            </label>
+            <label className="radio-card">
+              <input
+                type="radio"
+                name="theme-style-pref"
+                value="studio"
+                checked={themeStyle === 'studio'}
+                onChange={() => onThemeStyleChange('studio')}
+              />
+              <span>Classic Studio</span>
             </label>
           </div>
         </section>

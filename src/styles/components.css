@@ -1563,6 +1563,94 @@
     color: var(--color-ink-secondary);
   }
 
+  /* Wave-8: Clean Vaporwave glass polish, HUD Popover & Collapsible Practice Tools */
+  .hud-popover-trigger {
+    anchor-name: --hud-controls-trigger;
+  }
+
+  .hud-popover {
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid color-mix(in oklab, var(--color-accent) 45%, var(--color-border-strong));
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-piano);
+    max-inline-size: min(92dvw, 390px);
+    inline-size: 100%;
+  }
+
+  .hud-popover:is(:popover-open, .\:popover-open) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  @supports (position-area: block-end) {
+    .hud-popover {
+      inset: auto;
+      margin: 0.35rem 0 0;
+      position-anchor: --hud-controls-trigger;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+
+  .hud-popover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block-end: 0.4rem;
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .songs-grid-scroll {
+    max-block-size: 248px;
+    overflow-y: auto;
+    padding-inline-end: 0.2rem;
+  }
+
+  .tools-disclosure {
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .tools-disclosure > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+    color: var(--color-ink);
+    user-select: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background-color: var(--color-subtle);
+    }
+  }
+
+  .tools-disclosure-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.65rem 0.75rem 0.75rem;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .btn-primary {
+    box-shadow: var(--glow-accent);
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

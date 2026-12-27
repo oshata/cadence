@@ -1,6 +1,6 @@
 # Cadence — Interactive Piano & Chord Studio
 
-A zero-backend, offline-ready piano learning web app with a 16-lesson structured curriculum, pro chord voicing & substitution coach, accompaniment rhythm trainer, interactive lead sheets, MIDI phrase looper, Circle of Fifths, falling-notes songs (including original JRPG-inspired piano etudes), spaced-repetition flashcards, sight-reading phrase trainer, and first-class **M-VAVE FM-1** hardware support (USB-C, Bluetooth BLE-MIDI, 27-Key Smart Fit, and live DX7 `.syx` editing).
+A zero-backend, offline-ready **Vaporwave** piano learning studio (with optional *Classic Studio* and *Light* themes, **Focus Mode** zen practice, and decluttered native-popover controls) featuring a 20-lesson structured curriculum, pro chord voicing & substitution coach, accompaniment rhythm trainer, interactive lead sheets, MIDI phrase looper, Circle of Fifths, falling-notes & scrolling sheet-music songs (including 9 original FF/CT/CC-inspired JRPG etudes), spaced-repetition flashcards, sight-reading phrase trainer, `.wav` take recorder, and first-class **M-VAVE FM-1** hardware support.
 
 **Live App:** [https://oshata.github.io/cadence/](https://oshata.github.io/cadence/)
 

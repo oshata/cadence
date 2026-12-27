@@ -50,7 +50,8 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-jrpg.png`, fullPage: true });
 
-    // Enable A-B Loop & Auto +5% Speed, capture screenshot
+    // Open collapsible Practice Tools disclosure -> Enable A-B Loop & Auto +5% Speed, capture screenshot
+    await page.locator('.tools-disclosure > summary').click();
     await page.getByRole('button', { name: /A–B Loop:/ }).click();
     await expect(page.getByRole('button', { name: 'A–B Loop: On' })).toBeVisible();
     await page.getByRole('button', { name: 'Auto +5% Speed' }).click();
@@ -65,7 +66,7 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Flow Mode' }).click();
     await expect(page.getByText(/Flow Mode Ready/)).toBeVisible();
     await page.getByRole('button', { name: 'Transpose song up 1 semitone' }).click();
-    await expect(page.getByText('+1 st')).toBeVisible();
+    await expect(page.getByText('+1 st', { exact: true })).toBeVisible();
     await expect(page.locator('svg.song-sheet-svg')).toBeVisible();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
     await page.waitForTimeout(180);
@@ -73,6 +74,18 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Original', exact: true }).click();
     await page.getByRole('button', { name: 'Wait-for-Me' }).click();
     await page.getByRole('button', { name: 'Falling Notes' }).click();
+
+    // Test Focus Mode (Zen Practice) & capture screenshot
+    await page.getByRole('button', { name: 'Focus Mode' }).click();
+    await expect(page.getByRole('button', { name: 'Exit Focus' })).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-songs-focus.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Exit Focus' }).click();
+
+    // Verify HUD Controls popover opens cleanly
+    await page.getByRole('button', { name: /Controls/ }).click();
+    await expect(page.locator('#hud-controls-popover')).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
 
     // Verify "Open Chords in Lead Sheets" transfers harmony cleanly and switch back to Songs
     await page.getByRole('button', { name: 'Open Chords in Lead Sheets' }).click();
@@ -131,6 +144,10 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByLabel(/Rolled-chord grace window/)).toBeChecked();
     await expect(page.getByRole('button', { name: 'Export Backup (.json)' })).toBeVisible();
     await expect(page.getByText('Restore Backup (.json)')).toBeVisible();
+    // Verify Settings has Vaporwave / Classic Studio style selector, Light & Dark modes, and 27-Key FM-1 mode
+    await expect(page.getByLabel('Vaporwave (Default)')).toBeChecked();
+    await page.getByLabel('Light', { exact: true }).check();
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
     await page.getByLabel('Dark', { exact: true }).check();
     await page.getByLabel('27 Keys (M-VAVE FM-1)').check();
     await page.getByRole('button', { name: 'Close' }).click();

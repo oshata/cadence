@@ -92,6 +92,7 @@ interface FallingNotesControlsProps {
   onToggleAutoSpeedUp: () => void;
   onTogglePlay: () => void;
   onRestart: () => void;
+  onToggleFocusMode?: () => void;
 }
 
 export function FallingNotesControls({
@@ -118,6 +119,7 @@ export function FallingNotesControls({
   onToggleAutoSpeedUp,
   onTogglePlay,
   onRestart,
+  onToggleFocusMode,
 }: FallingNotesControlsProps) {
   const [importNotice, setImportNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pendingDraft, setPendingDraft] = useState<ParsedScoreDraft | null>(null);
@@ -343,7 +345,7 @@ export function FallingNotesControls({
             )}
           </div>
 
-          <div className="progression-presets">
+          <div className="progression-presets songs-grid-scroll">
             {visibleSongs.map((s) => {
               const isImported = s.id.startsWith('imported-');
               const stars = songMastery[s.id]?.stars ?? 0;
@@ -467,26 +469,6 @@ export function FallingNotesControls({
               Split View
             </button>
           </div>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={smartFitEnabled}
-            onClick={onToggleSmartFit}
-          >
-            {layoutMode === '27-fm1' ? 'FM-1 Smart Fit' : 'Range Smart Fit'}:{' '}
-            {smartFitEnabled ? 'On' : 'Off'}
-            {smartFitEnabled && smartFitFoldedCount > 0 ? ` (${smartFitFoldedCount} folded)` : ''}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-toggle"
-            aria-pressed={session.showHarmony}
-            onClick={onToggleHarmony}
-          >
-            Harmony Analyzer: {session.showHarmony ? 'On' : 'Off'}
-          </button>
         </div>
 
         {session.showHarmony && (
@@ -561,13 +543,19 @@ export function FallingNotesControls({
           <button type="button" className="btn btn-secondary" onClick={onRestart}>
             Restart
           </button>
+          {onToggleFocusMode && (
+            <button type="button" className="btn btn-sm" onClick={onToggleFocusMode}>
+              Focus Mode
+            </button>
+          )}
         </div>
 
         <div className="controls-row">
-          <label className="control-field" htmlFor="tempo-scale-slider">
+          <label className="control-field" htmlFor="tempo-scale-slider" style={{ flex: '1 1 180px' }}>
             <span>Speed: {Math.round(session.tempoScale * 100)}%</span>
             <input
               id="tempo-scale-slider"
+              style={{ flex: 1 }}
               type="range"
               min="0.5"
               max="1.25"
@@ -578,114 +566,153 @@ export function FallingNotesControls({
           </label>
         </div>
 
-        <div className="controls-row" aria-label="Song transpose controls">
-          <span className="field-label">Key</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            disabled={session.transposeSemitones <= -6}
-            aria-label="Transpose song down 1 semitone"
-            onClick={() => onTransposeChange(Math.max(-6, session.transposeSemitones - 1))}
-          >
-            −1
-          </button>
-          <span className="control-field" style={{ minInlineSize: '3.2rem', justifyContent: 'center' }}>
-            {session.transposeSemitones > 0
-              ? `+${session.transposeSemitones} st`
-              : `${session.transposeSemitones} st`}
-          </span>
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            disabled={session.transposeSemitones >= 6}
-            aria-label="Transpose song up 1 semitone"
-            onClick={() => onTransposeChange(Math.min(6, session.transposeSemitones + 1))}
-          >
-            +1
-          </button>
-          {session.transposeSemitones !== 0 ? (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onTransposeChange(0)}
-            >
-              Original
-            </button>
-          ) : (
-            easyKeyShift !== 0 && (
+        {/* Progressive disclosure for secondary Practice Tools */}
+        <details className="tools-disclosure">
+          <summary>
+            <span>
+              Practice Tools
+              {session.loopEnabled ? ` · Loop B${safeStartBar}–B${safeEndBar}` : ''}
+              {session.transposeSemitones !== 0
+                ? ` · ${session.transposeSemitones > 0 ? '+' : ''}${session.transposeSemitones} st`
+                : ''}
+              {session.showHarmony ? ' · Harmony' : ''}
+            </span>
+            <span aria-hidden="true">▾</span>
+          </summary>
+
+          <div className="tools-disclosure-body">
+            <div className="controls-row" aria-label="Song transpose controls">
+              <span className="field-label">Key</span>
               <button
                 type="button"
-                className="btn btn-sm"
-                onClick={() => onTransposeChange(easyKeyShift)}
+                className="btn btn-sm btn-icon"
+                disabled={session.transposeSemitones <= -6}
+                aria-label="Transpose song down 1 semitone"
+                onClick={() => onTransposeChange(Math.max(-6, session.transposeSemitones - 1))}
               >
-                Easy Key
+                −1
               </button>
-            )
-          )}
-        </div>
-
-        <fieldset className="ab-loop-box">
-          <legend className="field-label">A–B Section Loop</legend>
-          <div className="controls-row">
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={session.loopEnabled}
-              onClick={onToggleLoop}
-            >
-              A–B Loop: {session.loopEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={session.autoSpeedUp}
-              disabled={!session.loopEnabled || session.mode !== 'wait'}
-              onClick={onToggleAutoSpeedUp}
-            >
-              Auto +5% Speed
-            </button>
-            {session.loopEnabled && session.loopPassCount > 0 && (
-              <span className="muted" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                Pass #{session.loopPassCount}
+              <span className="control-field" style={{ minInlineSize: '3rem', justifyContent: 'center' }}>
+                {session.transposeSemitones > 0
+                  ? `+${session.transposeSemitones} st`
+                  : `${session.transposeSemitones} st`}
               </span>
-            )}
-          </div>
-          <div className="controls-row">
-            <label className="control-field" htmlFor="loop-bar-a">
-              <span>Bar A</span>
-              <select
-                id="loop-bar-a"
-                value={safeStartBar}
-                onChange={(e) => {
-                  const nextA = Number(e.target.value);
-                  onLoopBarsChange(nextA, Math.max(nextA, safeEndBar));
-                }}
+              <button
+                type="button"
+                className="btn btn-sm btn-icon"
+                disabled={session.transposeSemitones >= 6}
+                aria-label="Transpose song up 1 semitone"
+                onClick={() => onTransposeChange(Math.min(6, session.transposeSemitones + 1))}
               >
-                {barOptions.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="control-field" htmlFor="loop-bar-b">
-              <span>Bar B</span>
-              <select
-                id="loop-bar-b"
-                value={safeEndBar}
-                onChange={(e) => onLoopBarsChange(safeStartBar, Number(e.target.value))}
+                +1
+              </button>
+              {session.transposeSemitones !== 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onTransposeChange(0)}
+                >
+                  Original
+                </button>
+              ) : (
+                easyKeyShift !== 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onTransposeChange(easyKeyShift)}
+                  >
+                    Easy Key
+                  </button>
+                )
+              )}
+            </div>
+
+            <fieldset className="ab-loop-box">
+              <legend className="field-label">A–B Section Loop</legend>
+              <div className="controls-row">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={session.loopEnabled}
+                  onClick={onToggleLoop}
+                >
+                  A–B Loop: {session.loopEnabled ? 'On' : 'Off'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={session.autoSpeedUp}
+                  disabled={!session.loopEnabled || session.mode !== 'wait'}
+                  onClick={onToggleAutoSpeedUp}
+                >
+                  Auto +5% Speed
+                </button>
+                {session.loopEnabled && session.loopPassCount > 0 && (
+                  <span className="muted" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                    Pass #{session.loopPassCount}
+                  </span>
+                )}
+              </div>
+              <div className="controls-row">
+                <label className="control-field" htmlFor="loop-bar-a">
+                  <span>Bar A</span>
+                  <select
+                    id="loop-bar-a"
+                    value={safeStartBar}
+                    onChange={(e) => {
+                      const nextA = Number(e.target.value);
+                      onLoopBarsChange(nextA, Math.max(nextA, safeEndBar));
+                    }}
+                  >
+                    {barOptions.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="control-field" htmlFor="loop-bar-b">
+                  <span>Bar B</span>
+                  <select
+                    id="loop-bar-b"
+                    value={safeEndBar}
+                    onChange={(e) => onLoopBarsChange(safeStartBar, Number(e.target.value))}
+                  >
+                    {barOptions
+                      .filter((b) => b >= safeStartBar)
+                      .map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={smartFitEnabled}
+                onClick={onToggleSmartFit}
               >
-                {barOptions
-                  .filter((b) => b >= safeStartBar)
-                  .map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                {layoutMode === '27-fm1' ? 'FM-1 Smart Fit' : 'Range Smart Fit'}:{' '}
+                {smartFitEnabled ? 'On' : 'Off'}
+                {smartFitEnabled && smartFitFoldedCount > 0 ? ` (${smartFitFoldedCount})` : ''}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={session.showHarmony}
+                onClick={onToggleHarmony}
+              >
+                Harmony Analyzer: {session.showHarmony ? 'On' : 'Off'}
+              </button>
+            </div>
           </div>
-        </fieldset>
+        </details>
 
         <div>
           <div className="muted" style={{ fontSize: '0.76rem', marginBlockEnd: '0.2rem' }}>
@@ -1022,13 +1049,31 @@ export function FallingNotesRoll({
       const strikeY = ch - 12;
 
       const styles = getComputedStyle(canvas);
-      const bg = styles.getPropertyValue('--roll-bg').trim() || '#1c1714';
-      const rhColor = styles.getPropertyValue('--roll-rh').trim() || '#f2a65a';
-      const lhColor = styles.getPropertyValue('--roll-lh').trim() || '#67c7db';
-      const gridColor = styles.getPropertyValue('--roll-grid').trim() || 'rgba(255,255,255,0.08)';
-      const hitColor = styles.getPropertyValue('--roll-hit').trim() || '#6fd19f';
+      const bg = styles.getPropertyValue('--roll-bg').trim() || '#0b0618';
+      const bgMid = styles.getPropertyValue('--roll-bg-mid').trim() || '#160c2e';
+      const bgHorizon = styles.getPropertyValue('--roll-bg-horizon').trim() || '#291145';
+      const rhColor = styles.getPropertyValue('--roll-rh').trim() || '#ff5fd2';
+      const lhColor = styles.getPropertyValue('--roll-lh').trim() || '#32e8f0';
+      const gridColor = styles.getPropertyValue('--roll-grid').trim() || 'rgba(164,130,255,0.14)';
+      const hitColor = styles.getPropertyValue('--roll-hit').trim() || '#4df7b4';
+      const isReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-      ctx.fillStyle = bg;
+      // Subtle Vaporwave twilight sky + sunset horizon gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, ch);
+      bgGrad.addColorStop(0, bg);
+      bgGrad.addColorStop(0.62, bgMid);
+      bgGrad.addColorStop(1, bgHorizon);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Soft magenta/cyan ambient horizon glow above the strike line
+      const horizonGlow = ctx.createRadialGradient(cw * 0.5, strikeY, 10, cw * 0.5, strikeY, cw * 0.55);
+      horizonGlow.addColorStop(0, 'rgba(255, 95, 210, 0.12)');
+      horizonGlow.addColorStop(0.5, 'rgba(50, 232, 240, 0.06)');
+      horizonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = horizonGlow;
       ctx.fillRect(0, 0, cw, ch);
 
       const lay = layoutRef.current;
@@ -1113,14 +1158,29 @@ export function FallingNotesRoll({
         const noteH = Math.max(12, clampedBottom - topY);
 
         const isDue = Math.abs(ev.startBeat - nowBeat) <= 0.12;
-        ctx.fillStyle = isDue && modeRef.current === 'wait' ? hitColor : ev.hand === 'rh' ? rhColor : lhColor;
+        const barColor =
+          isDue && modeRef.current === 'wait' ? hitColor : ev.hand === 'rh' ? rhColor : lhColor;
         const r = Math.min(5, noteW / 3, noteH / 3);
+        ctx.save();
+        if (!isReducedMotion) {
+          ctx.shadowColor = barColor;
+          ctx.shadowBlur = isDue ? 12 : 6;
+        }
+        ctx.fillStyle = barColor;
         ctx.beginPath();
         ctx.roundRect(x, topY, noteW, noteH, r);
         ctx.fill();
+        ctx.restore();
+
+        // Crisp luminous top edge highlight
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x + 0.5, topY + 0.5, noteW - 1, noteH - 1, r);
+        ctx.stroke();
 
         if (noteH >= 16 && noteW >= 18) {
-          ctx.fillStyle = '#151210';
+          ctx.fillStyle = '#0e071a';
           ctx.font = 'bold 10px ui-sans-serif, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
@@ -1128,13 +1188,19 @@ export function FallingNotesRoll({
         }
       }
 
-      // Bottom strike line
+      // Glowing neon strike line
+      ctx.save();
+      if (!isReducedMotion) {
+        ctx.shadowColor = hitColor;
+        ctx.shadowBlur = 10;
+      }
       ctx.strokeStyle = hitColor;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(0, strikeY);
       ctx.lineTo(cw, strikeY);
       ctx.stroke();
+      ctx.restore();
 
       // Count-in overlay in Flow Mode (only while actively playing count-in)
       const startAnchor = loopEnabledRef.current ? loopStartBeatRef.current : 0;

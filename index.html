@@ -6,13 +6,19 @@
   <title>Cadence | Interactive Piano &amp; Chord Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="manifest" href="./manifest.webmanifest">
-  <meta name="theme-color" content="#a84b08">
-  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#140e27">
+  <meta name="color-scheme" content="dark">
   <script>
     try {
       const saved = localStorage.getItem('cadence:color-scheme');
       if (saved === 'light' || saved === 'dark') {
         document.querySelector('meta[name="color-scheme"]').content = saved;
+      } else if (saved === 'system') {
+        document.querySelector('meta[name="color-scheme"]').content = 'light dark';
+      }
+      const style = localStorage.getItem('cadence:theme-style');
+      if (style === 'studio' || style === 'vaporwave') {
+        document.documentElement.dataset.style = style;
       }
     } catch {}
   </script>
