@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
-import { normalizePc } from '../music/theory';
+import { evaluateBeginnerAttempt } from '../music/beginnerCoach';
+import { formatMidiSimple } from '../music/theory';
+import { HandFingerGuide, type ActiveFingerHint } from './HandFingerGuide';
 
 export interface BeginnerGuideTarget {
   midis: number[];
@@ -133,25 +135,36 @@ export function BeginnerHome({
     return () => onHighlightTarget(null);
   }, [onHighlightTarget, targetObj]);
 
+  const attemptFeedback = useMemo(
+    () =>
+      completedAll
+        ? { matched: true, noteStates: [], nudge: null }
+        : evaluateBeginnerAttempt(currentStep.targetMidis, practiceNotes, currentStep.matchMode),
+    [completedAll, currentStep, practiceNotes],
+  );
+
+  const activeFingerHints = useMemo<ActiveFingerHint[]>(() => {
+    if (completedAll) return [];
+    return currentStep.targetMidis.map((midi) => ({
+      finger: currentStep.fingers[midi] ?? 1,
+      role: midi === currentStep.rootMidi ? 'root' : 'chord',
+      noteName: formatMidiSimple(midi).name,
+    }));
+  }, [completedAll, currentStep]);
+
   useEffect(() => {
     if (completedAll || lockRef.current || practiceNotes.size === 0) return;
 
-    let matched = false;
-    if (currentStep.matchMode === 'exact') {
-      matched = currentStep.targetMidis.every((m) => practiceNotes.has(m));
-    } else {
-      const targetPcs = new Set(currentStep.targetMidis.map((m) => normalizePc(m)));
-      const playedPcs = new Set(Array.from(practiceNotes).map((m) => normalizePc(m)));
-      matched = Array.from(targetPcs).every((pc) => playedPcs.has(pc));
-    }
-
-    if (matched) {
+    if (attemptFeedback.matched) {
       lockRef.current = true;
       onConsumeRolledNotes();
       setBanner(currentStep.celebration);
       onAnnounce(currentStep.celebration);
 
       const isLast = stepIdx >= BEGINNER_FIRST_WIN_STEPS.length - 1;
+      if (isLast) {
+        pianoEngine.playSuccessChime();
+      }
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
@@ -164,7 +177,7 @@ export function BeginnerHome({
         lockRef.current = false;
       }, 1150);
     }
-  }, [completedAll, currentStep, onAnnounce, onConsumeRolledNotes, practiceNotes, stepIdx]);
+  }, [attemptFeedback.matched, completedAll, currentStep, onAnnounce, onConsumeRolledNotes, practiceNotes, stepIdx]);
 
   const hearExample = () => {
     pianoEngine.playChord(currentStep.targetMidis, 1100, 35, onPlaybackNotesChange);
@@ -198,11 +211,29 @@ export function BeginnerHome({
                 : currentStep.instruction}
             </p>
             {!completedAll && (
-              <p className="muted" style={{ fontSize: '0.86rem' }}>
-                <strong>Why it works:</strong> {currentStep.whyItSoundsGood}
-              </p>
+              <div className="note-pills" aria-label="Target keys checklist">
+                {attemptFeedback.noteStates.map((ns) => (
+                  <span
+                    key={ns.midi}
+                    className={`note-pill ${
+                      ns.hit
+                        ? 'is-hit'
+                        : ns.midi === currentStep.rootMidi
+                          ? 'is-root'
+                          : 'is-chord'
+                    }`}
+                  >
+                    {ns.hit ? '✓ ' : ''}
+                    {ns.name} (finger {currentStep.fingers[ns.midi] ?? 1})
+                  </span>
+                ))}
+              </div>
             )}
           </div>
+
+          {!completedAll && (
+            <HandFingerGuide activeFingers={activeFingerHints} caption="Use These Fingers" />
+          )}
 
           <div className="beginner-hero-actions">
             {!completedAll ? (
@@ -276,12 +307,17 @@ export function BeginnerHome({
           ))}
         </div>
 
-        {banner && (
+        {banner ? (
           <div className="feedback-banner is-success" role="status">
             <span aria-hidden="true">✓</span>
             <span>{banner}</span>
           </div>
-        )}
+        ) : attemptFeedback.nudge ? (
+          <div className="feedback-banner is-info" role="status">
+            <span aria-hidden="true">💡</span>
+            <span>{attemptFeedback.nudge}</span>
+          </div>
+        ) : null}
       </section>
 
       {/* 3 Compact Visual Next-Step Cards */}

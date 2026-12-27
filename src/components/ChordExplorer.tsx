@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { pianoEngine } from '../audio/pianoEngine';
+import {
+  BEGINNER_SONG_LOOPS,
+  evaluateBeginnerAttempt,
+} from '../music/beginnerCoach';
 import {
   CHROMATIC_ROOTS,
   CHORD_QUALITIES,
@@ -13,6 +18,7 @@ import {
   type StyledChordVoicing,
   type VoicingStyleId,
 } from '../music/voicings';
+import { HandFingerGuide, type ActiveFingerHint } from './HandFingerGuide';
 import { VoiceLeadingVisualizer } from './VoiceLeadingVisualizer';
 
 interface ChordExplorerProps {
@@ -98,6 +104,19 @@ export function ChordExplorer({
   const [practiceMatch, setPracticeMatch] = useState(false);
   const [compareSubIdx, setCompareSubIdx] = useState<number | null>(null);
   const [showBlackRoots, setShowBlackRoots] = useState(false);
+  const [activeLoopId, setActiveLoopId] = useState(BEGINNER_SONG_LOOPS[0].id);
+  const [loopJamActive, setLoopJamActive] = useState(false);
+  const [loopStepIdx, setLoopStepIdx] = useState(0);
+  const [loopDoneMsg, setLoopDoneMsg] = useState<string | null>(null);
+  const loopAdvanceLockRef = useRef(false);
+  const loopTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const t of loopTimersRef.current) window.clearTimeout(t);
+      loopTimersRef.current = [];
+    };
+  }, []);
 
   const maxInversions = voicing.notes.length;
   const targetPcs = new Set(voicing.notes.map((n) => n.pitchClass));
@@ -119,51 +138,94 @@ export function ChordExplorer({
   }, [isMatched, onAnnounce, voicing.fullName]);
 
   const midiList = voicing.notes.map((n) => n.midi);
+  const activeLoop =
+    BEGINNER_SONG_LOOPS.find((l) => l.id === activeLoopId) ?? BEGINNER_SONG_LOOPS[0];
 
-  const easyNextChords = useMemo(() => {
-    if (qualityId === 'minor') {
-      return [
-        {
-          label: 'Bright Cousin',
-          hint: 'Turns the mood sunny and hopeful',
-          rootPc: (rootPc + 3) % 12,
-          qualityId: 'major' as ChordQualityId,
-        },
-        {
-          label: 'Cinematic Lift',
-          hint: 'Classic movie & RPG emotional swell',
-          rootPc: (rootPc + 8) % 12,
-          qualityId: 'major' as ChordQualityId,
-        },
-        {
-          label: 'Heroic Climb',
-          hint: 'Adds forward energy toward a chorus',
-          rootPc: (rootPc + 10) % 12,
-          qualityId: 'major' as ChordQualityId,
-        },
-      ];
+  const simpleAttempt = useMemo(
+    () => evaluateBeginnerAttempt(midiList, activeNotes, 'chord-pcs'),
+    [activeNotes, midiList],
+  );
+
+  // Step through the 4-chord beginner song jam automatically as each chord is matched
+  useEffect(() => {
+    if (!simpleMode || !loopJamActive || loopAdvanceLockRef.current || activeNotes.size === 0) {
+      return;
     }
-    return [
-      {
-        label: 'Emotional Cousin',
-        hint: 'Shares 2 notes — instant nostalgic mood',
-        rootPc: (rootPc + 9) % 12,
-        qualityId: 'minor' as ChordQualityId,
-      },
-      {
-        label: 'Big Uplifting Lift',
-        hint: 'Feels like stepping into a chorus',
-        rootPc: (rootPc + 5) % 12,
-        qualityId: 'major' as ChordQualityId,
-      },
-      {
-        label: 'Pull Back Home',
-        hint: 'Creates gentle momentum back to your first chord',
-        rootPc: (rootPc + 7) % 12,
-        qualityId: 'major' as ChordQualityId,
-      },
-    ];
-  }, [qualityId, rootPc]);
+    if (!simpleAttempt.matched) return;
+    loopAdvanceLockRef.current = true;
+    const isLast = loopStepIdx >= activeLoop.chords.length - 1;
+    if (isLast) {
+      pianoEngine.playSuccessChime();
+      setLoopDoneMsg(`Awesome! You played the full ${activeLoop.name} 4-chord loop!`);
+      onAnnounce(`Completed ${activeLoop.name} 4-chord loop`);
+      const t = window.setTimeout(() => {
+        setLoopStepIdx(0);
+        const first = activeLoop.chords[0];
+        onSelectRoot(first.rootPc);
+        onSelectQuality(first.qualityId);
+        onSelectInversion(0);
+        onSelectVoicingStyle('close');
+        loopAdvanceLockRef.current = false;
+      }, 1100);
+      loopTimersRef.current.push(t);
+    } else {
+      const nextIdx = loopStepIdx + 1;
+      const nextChord = activeLoop.chords[nextIdx];
+      setLoopDoneMsg(`Nice! Next chord: ${nextChord.label}`);
+      const t = window.setTimeout(() => {
+        setLoopStepIdx(nextIdx);
+        onSelectRoot(nextChord.rootPc);
+        onSelectQuality(nextChord.qualityId);
+        onSelectInversion(0);
+        onSelectVoicingStyle('close');
+        setLoopDoneMsg(null);
+        loopAdvanceLockRef.current = false;
+      }, 650);
+      loopTimersRef.current.push(t);
+    }
+  }, [
+    activeLoop,
+    activeNotes.size,
+    loopJamActive,
+    loopStepIdx,
+    onAnnounce,
+    onSelectInversion,
+    onSelectQuality,
+    onSelectRoot,
+    onSelectVoicingStyle,
+    simpleAttempt.matched,
+    simpleMode,
+  ]);
+
+  const loadLoopChord = (loopId: string, idx: number) => {
+    const loop = BEGINNER_SONG_LOOPS.find((l) => l.id === loopId) ?? BEGINNER_SONG_LOOPS[0];
+    const ch = loop.chords[idx] ?? loop.chords[0];
+    setActiveLoopId(loop.id);
+    setLoopStepIdx(idx);
+    setLoopDoneMsg(null);
+    loopAdvanceLockRef.current = false;
+    onSelectRoot(ch.rootPc);
+    onSelectQuality(ch.qualityId);
+    onSelectInversion(0);
+    onSelectVoicingStyle('close');
+  };
+
+  const previewLoop = () => {
+    for (const t of loopTimersRef.current) window.clearTimeout(t);
+    loopTimersRef.current = [];
+    activeLoop.chords.forEach((ch, idx) => {
+      const t = window.setTimeout(() => {
+        setLoopStepIdx(idx);
+        onSelectRoot(ch.rootPc);
+        onSelectQuality(ch.qualityId);
+        onSelectInversion(0);
+        onSelectVoicingStyle('close');
+        const built = buildChordVoicing(ch.rootPc, ch.qualityId, { baseOctave: 4 });
+        onPlayChord(built.notes.map((n) => n.midi));
+      }, idx * 950);
+      loopTimersRef.current.push(t);
+    });
+  };
 
   if (simpleMode) {
     const isCurrentBlack = !WHITE_ROOTS.some((r) => r.pc === rootPc);
@@ -171,7 +233,11 @@ export function ChordExplorer({
     const activeMood = EASY_MOODS.find((m) => m.id === qualityId);
     const rootNoteName = voicing.notes[0]?.name ?? 'C';
     const otherNoteNames = voicing.notes.slice(1).map((n) => n.name).join(' and ');
-    const fingerGuide = voicing.rhFingering.slice(0, voicing.notes.length).join(' – ');
+    const fingerHints: ActiveFingerHint[] = voicing.notes.map((n, i) => ({
+      finger: voicing.rhFingering[i] ?? (i === 0 ? 1 : i === 1 ? 3 : 5),
+      role: i === 0 ? 'root' : 'chord',
+      noteName: n.name,
+    }));
 
     return (
       <div className="section-stack">
@@ -197,6 +263,7 @@ export function ChordExplorer({
                     className="chip"
                     aria-pressed={rootPc === r.pc}
                     onClick={() => {
+                      setLoopJamActive(false);
                       onSelectRoot(r.pc);
                       onSelectInversion(0);
                       onSelectVoicingStyle('close');
@@ -218,6 +285,7 @@ export function ChordExplorer({
                     className="easy-mood-card"
                     aria-pressed={qualityId === mood.id}
                     onClick={() => {
+                      setLoopJamActive(false);
                       onSelectQuality(mood.id);
                       onSelectInversion(0);
                       onSelectVoicingStyle('close');
@@ -247,25 +315,27 @@ export function ChordExplorer({
               <span className="chord-formula">{voicing.symbol}</span>
             </div>
 
-            <div className="why-box">
-              <span className="field-label">How to Play It Below</span>
-              <p style={{ fontSize: '0.88rem' }}>
-                Start on the glowing <strong>pink {rootNoteName}</strong> key with your thumb
-                (finger 1), then press the glowing <strong>blue {otherNoteNames}</strong> keys
-                together.
-              </p>
+            <div className="easy-chord-guide-row">
+              <div className="why-box" style={{ flex: '1 1 180px' }}>
+                <span className="field-label">How to Play It Below</span>
+                <p style={{ fontSize: '0.86rem' }}>
+                  Start on the glowing <strong>pink {rootNoteName}</strong> key with finger 1, then
+                  press the glowing <strong>blue {otherNoteNames}</strong> keys together.
+                </p>
+                <div className="note-pills" style={{ marginBlockStart: '0.45rem' }}>
+                  {simpleAttempt.noteStates.map((ns, idx) => (
+                    <span
+                      key={`${ns.midi}-${idx}`}
+                      className={`note-pill ${ns.hit ? 'is-hit' : idx === 0 ? 'is-root' : 'is-chord'}`}
+                    >
+                      {ns.hit ? '✓ ' : ''}
+                      {voicing.notes[idx]?.name ?? ns.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <HandFingerGuide activeFingers={fingerHints} caption="Right Hand" />
             </div>
-
-            <dl className="info-meta-grid">
-              <div className="meta-box">
-                <dt>Keys to Press</dt>
-                <dd>{voicing.notes.map((n) => n.name).join(' – ')}</dd>
-              </div>
-              <div className="meta-box">
-                <dt>Suggested Fingers</dt>
-                <dd>{fingerGuide || '1 – 3 – 5'}</dd>
-              </div>
-            </dl>
 
             <div className="controls-row">
               <button
@@ -292,64 +362,94 @@ export function ChordExplorer({
               </button>
             </div>
 
-            {practiceMatch && (
-              <div className={`feedback-banner ${isMatched ? 'is-success' : 'is-info'}`}>
-                <span aria-hidden="true">{isMatched ? '✓' : '♪'}</span>
+            {(practiceMatch || loopJamActive) && (
+              <div
+                className={`feedback-banner ${
+                  simpleAttempt.matched || loopDoneMsg ? 'is-success' : 'is-info'
+                }`}
+              >
+                <span aria-hidden="true">
+                  {simpleAttempt.matched || loopDoneMsg ? '✓' : simpleAttempt.nudge ? '💡' : '♪'}
+                </span>
                 <span>
-                  {isMatched
-                    ? `Nice! You played ${voicing.fullName}!`
-                    : `Press ${voicing.notes.map((n) => n.name).join(', ')} on the glowing keys below.`}
+                  {loopDoneMsg
+                    ? loopDoneMsg
+                    : simpleAttempt.matched
+                      ? `Nice! You played ${voicing.fullName}!`
+                      : simpleAttempt.nudge
+                        ? simpleAttempt.nudge
+                        : `Press ${voicing.notes.map((n) => n.name).join(', ')} on the glowing keys below.`}
                 </span>
               </div>
             )}
           </aside>
         </div>
 
-        <div className="field-block">
-          <span className="field-label">Chords That Sound Great Next</span>
-          <div className="subs-grid">
-            {easyNextChords.map((next) => {
-              const built = buildChordVoicing(next.rootPc, next.qualityId, { baseOctave: 4 });
-              return (
-                <div key={`${next.label}-${built.symbol}`} className="sub-card">
-                  <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-                    <div>
-                      <span className="step-roman">{next.label}</span>
-                      <div className="preset-name" style={{ fontSize: '1.08rem' }}>
-                        {built.fullName}
-                      </div>
-                    </div>
-                    <div className="controls-row">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-secondary"
-                        aria-label={`Hear ${built.fullName}`}
-                        onClick={() => onPlayChord(built.notes.map((n) => n.midi))}
-                      >
-                        ▶
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => {
-                          onSelectRoot(next.rootPc);
-                          onSelectQuality(next.qualityId);
-                          onSelectInversion(0);
-                          onSelectVoicingStyle('close');
-                        }}
-                      >
-                        Try It
-                      </button>
-                    </div>
-                  </div>
-                  <p className="muted" style={{ fontSize: '0.8rem' }}>
-                    {next.hint}
-                  </p>
-                </div>
-              );
-            })}
+        {/* 3. Instant 4-Chord Song Mini-Jam */}
+        <section className="instant-jam-card" aria-label="Play a 4-chord song loop">
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <span className="field-label">3. Play a Real 4-Chord Song Loop</span>
+              <p className="muted" style={{ fontSize: '0.8rem' }}>
+                {activeLoop.vibe} — tap <strong>Play Along</strong> and match each chord in order!
+              </p>
+            </div>
+            <div className="controls-row">
+              <button type="button" className="btn btn-sm btn-secondary" onClick={previewLoop}>
+                ▶ Hear Loop
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${loopJamActive ? 'btn-primary' : 'btn-toggle'}`}
+                aria-pressed={loopJamActive}
+                onClick={() => {
+                  const next = !loopJamActive;
+                  setLoopJamActive(next);
+                  if (next) {
+                    loadLoopChord(activeLoop.id, 0);
+                  }
+                }}
+              >
+                {loopJamActive ? '● Playing Along' : 'Play Along'}
+              </button>
+            </div>
           </div>
-        </div>
+
+          <div className="chip-group" role="group" aria-label="4-chord song style">
+            {BEGINNER_SONG_LOOPS.map((loop) => (
+              <button
+                key={loop.id}
+                type="button"
+                className="chip"
+                aria-pressed={activeLoop.id === loop.id}
+                onClick={() => loadLoopChord(loop.id, 0)}
+              >
+                {loop.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="instant-jam-steps">
+            {activeLoop.chords.map((ch, idx) => (
+              <button
+                key={`${activeLoop.id}-${idx}`}
+                type="button"
+                className={`instant-jam-step ${loopStepIdx === idx ? 'is-active' : ''}`}
+                aria-pressed={loopStepIdx === idx}
+                onClick={() => {
+                  loadLoopChord(activeLoop.id, idx);
+                  const built = buildChordVoicing(ch.rootPc, ch.qualityId, { baseOctave: 4 });
+                  onPlayChord(built.notes.map((n) => n.midi));
+                }}
+              >
+                <span className="step-roman">
+                  {idx + 1}. {ch.mood}
+                </span>
+                <strong>{ch.label}</strong>
+              </button>
+            ))}
+          </div>
+        </section>
 
         {onSwitchToFullStudio && (
           <div className="controls-row" style={{ justifyContent: 'space-between' }}>

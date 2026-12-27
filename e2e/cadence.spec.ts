@@ -7,7 +7,7 @@ const QA_DIR = '/tmp/cadence-qa';
 fs.mkdirSync(QA_DIR, { recursive: true });
 
 test.describe('Cadence E2E & Visual QA', () => {
-  test('desktop flows, all 7 tabs, themes, 27-key FM-1 toggle, and screenshots', async ({ page }) => {
+  test('Simple Mode beginner flows, Hand Guide, 4-Chord Jam, and screenshots', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
@@ -27,43 +27,73 @@ test.describe('Cadence E2E & Visual QA', () => {
     );
     expect(desktopOverflow).toBe(true);
 
-    // Simple Mode: Start Here interactive 4-step guide
+    // Simple Mode: Start Here interactive 4-step guide + Hand Finger Guide SVG
     await expect(page.getByRole('tab')).toHaveCount(4);
     await expect(page.getByText('Find Your Home Key (Middle C)')).toBeVisible();
-    await page.waitForTimeout(180);
+    await expect(page.locator('svg.hand-guide-svg')).toBeVisible();
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
 
-    // Simple Mode: Easy Chords (4 plain-English moods, white keys default)
+    // Simple Mode: streamlined Sound & Keys popover (no pro FX rack clutter)
+    await page.getByRole('button', { name: /Sound & Keys/ }).click();
+    await expect(page.locator('#hud-controls-popover')).toBeVisible();
+    await expect(page.getByText('Labels on Keys')).toBeVisible();
+    await expect(page.getByText('Chill Backing Beat')).toBeVisible();
+    await expect(page.getByText('Vaporwave FX Rack')).toHaveCount(0);
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-popover.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+    // Simple Mode: Easy Chords (4 plain-English moods, Hand Guide, and 4-Chord Instant Jam)
     await page.getByRole('tab', { name: 'Easy Chords' }).click();
     await expect(page.getByRole('button', { name: /Happy & Bright/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Sad & Emotional/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Dreamy & Chill/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Heroic & Hopeful/ })).toBeVisible();
+    await expect(page.locator('svg.hand-guide-svg')).toBeVisible();
+    await expect(page.getByText('3. Play a Real 4-Chord Song Loop')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'JRPG Ballad' })).toBeVisible();
     await page.getByRole('button', { name: /Sad & Emotional/ }).click();
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
 
     // Simple Mode: Play Songs (calm starter view)
     await page.getByRole('tab', { name: 'Play Songs' }).click();
     await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-songs.png`, fullPage: true });
 
     // Simple Mode: Step-by-Step beginner lessons view
     await page.getByRole('tab', { name: 'Step-by-Step' }).click();
     await expect(page.getByRole('button', { name: /Beginner Path/ })).toBeVisible();
     await expect(page.getByRole('button', { name: '▶ Hear Example' })).toBeVisible();
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-lessons.png`, fullPage: true });
 
     // Simple Mode: Connect Keyboard & Settings modal
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Connect Keyboard & Settings' })).toBeVisible();
     await expect(page.getByText('1. Connect Your Keyboard (M-VAVE FM-1 or Any MIDI)')).toBeVisible();
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-settings.png`, fullPage: true });
     await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('Full Studio 7-tab flows, themes, 27-key FM-1 toggle, and screenshots', async ({ page }) => {
+    test.setTimeout(60000);
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+    page.on('pageerror', (err) => {
+      errors.push(`pageerror: ${err.message}`);
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
 
     // Switch to Full Studio via header toggle -> all 7 tabs & pro tools appear with zero regression
     await page.getByRole('button', { name: 'Full Studio', exact: true }).click();

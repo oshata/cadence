@@ -804,6 +804,32 @@ class PianoEngine {
       );
     });
   }
+
+  /** Soft celebratory bell arpeggio played when a beginner finishes a step, lesson, or song. */
+  public playSuccessChime(): void {
+    if (!this.synthEnabled || this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    const now = ctx.currentTime;
+    const notes = [72, 76, 79, 84]; // C5, E5, G5, C6
+    notes.forEach((midi, i) => {
+      const t = now + i * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiToFreq(midi), t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(t);
+      osc.stop(t + 0.52);
+    });
+  }
 }
 
 export const pianoEngine = new PianoEngine();

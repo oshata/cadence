@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
+import { getNextSuggestion } from '../music/beginnerCoach';
 import {
   computeFlowAccuracy,
   createEmptyFlowScore,
@@ -160,6 +161,14 @@ export function FallingNotesControls({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SongSortMode>('default');
   const [simpleShowAll, setSimpleShowAll] = useState(false);
+  const wasFinishedRef = useRef(false);
+
+  useEffect(() => {
+    if (simpleMode && session.finished && !wasFinishedRef.current) {
+      pianoEngine.playSuccessChime();
+    }
+    wasFinishedRef.current = session.finished;
+  }, [session.finished, simpleMode]);
   const allSongs = useMemo(() => [...importedSongs, ...SONGS], [importedSongs]);
   const favoriteSet = useMemo(() => new Set(favoriteSongIds), [favoriteSongIds]);
   const visibleSongs = useMemo(() => {
@@ -487,6 +496,30 @@ export function FallingNotesControls({
                     : 'Press ▶ Play Song above — the song waits patiently for every note.'}
               </span>
             </div>
+
+            {session.finished && (() => {
+              const nextSong = getNextSuggestion(song.id, simpleList);
+              if (!nextSong) return null;
+              return (
+                <div className="why-box">
+                  <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <span className="field-label">What&apos;s Next?</span>
+                      <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                        Try {nextSong.title}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onSelectSong(nextSong.id)}
+                    >
+                      Play Next →
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </aside>
         </div>
 

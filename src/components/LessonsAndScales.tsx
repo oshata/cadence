@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import {
+  evaluateBeginnerAttempt,
+  getNextSuggestion,
+} from '../music/beginnerCoach';
+import {
   LESSONS,
   LESSON_TRACKS,
   checkLessonStep,
@@ -136,6 +140,7 @@ export function LessonsAndScales({
       const isLast = stepIndex >= currentLesson.steps.length - 1;
       if (isLast) {
         onMarkLessonComplete(currentLesson.id);
+        pianoEngine.playSuccessChime();
         const lessonIdx = LESSONS.findIndex((l) => l.id === currentLesson.id);
         const nextLesson = lessonIdx >= 0 ? LESSONS[lessonIdx + 1] : undefined;
         setStepCompletedBanner(
@@ -218,6 +223,19 @@ export function LessonsAndScales({
     const simpleLessons = simpleShowAllLessons ? LESSONS : beginnerLessons;
     const beginnerDone = beginnerLessons.filter((l) => completedLessonIds.includes(l.id)).length;
     const beginnerPct = Math.round((beginnerDone / Math.max(1, beginnerLessons.length)) * 100);
+    const stepTargets =
+      currentStep.matchMode === 'sequence'
+        ? currentStep.targetMidis[seqIndex] !== undefined
+          ? [currentStep.targetMidis[seqIndex]]
+          : []
+        : currentStep.targetMidis;
+    const stepFeedback = evaluateBeginnerAttempt(
+      stepTargets,
+      activeNotes,
+      currentStep.matchMode === 'pitch_classes' ? 'chord-pcs' : 'exact',
+    );
+    const nextSuggestedLesson = getNextSuggestion(currentLesson.id, simpleLessons);
+    const isCurrentLessonDone = completedLessonIds.includes(currentLesson.id);
 
     return (
       <div className="section-stack">
@@ -321,10 +339,35 @@ export function LessonsAndScales({
               </div>
             )}
 
-            {stepCompletedBanner && (
+            {stepCompletedBanner ? (
               <div className="feedback-banner is-success" role="status">
                 <span aria-hidden="true">✓</span>
                 <span>{stepCompletedBanner}</span>
+              </div>
+            ) : stepFeedback.nudge ? (
+              <div className="feedback-banner is-info" role="status">
+                <span aria-hidden="true">💡</span>
+                <span>{stepFeedback.nudge}</span>
+              </div>
+            ) : null}
+
+            {isCurrentLessonDone && nextSuggestedLesson && (
+              <div className="why-box">
+                <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                  <div>
+                    <span className="field-label">Lesson Complete!</span>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                      Up next: {nextSuggestedLesson.title}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => selectLesson(nextSuggestedLesson.id)}
+                  >
+                    Next Lesson →
+                  </button>
+                </div>
               </div>
             )}
 

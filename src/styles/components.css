@@ -2464,6 +2464,139 @@
     max-block-size: 310px;
   }
 
+  /* Wave-16: Hand Finger Guide SVG, Live Note Checklist & 4-Chord Instant Jam */
+  .hand-guide-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-md);
+    background-color: color-mix(in oklab, var(--color-surface) 88%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-border-strong) 55%, var(--color-border));
+    flex-shrink: 0;
+  }
+
+  .hand-guide-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.05rem;
+  }
+
+  .hand-guide-svg {
+    inline-size: 136px;
+    block-size: auto;
+    display: block;
+    overflow: visible;
+  }
+
+  .hand-palm {
+    fill: color-mix(in oklab, var(--color-subtle) 85%, transparent);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.4;
+  }
+
+  .hand-finger {
+    fill: var(--color-subtle);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.4;
+    transition: fill 140ms ease, stroke 140ms ease;
+
+    &.is-active.is-root {
+      fill: var(--color-accent);
+      stroke: #ffffff;
+    }
+
+    &.is-active.is-chord {
+      fill: var(--color-secondary);
+      stroke: #ffffff;
+    }
+  }
+
+  .hand-finger-num {
+    fill: var(--color-ink-muted);
+    font-size: 9.5px;
+    font-weight: 800;
+
+    &.is-active {
+      fill: var(--color-accent-ink);
+    }
+  }
+
+  .hand-note-tag {
+    font-size: 9.5px;
+    font-weight: 800;
+
+    &.is-root {
+      fill: var(--color-accent);
+    }
+
+    &.is-chord {
+      fill: var(--color-secondary);
+    }
+  }
+
+  .note-pill.is-hit {
+    background-color: color-mix(in oklab, var(--color-success) 24%, var(--color-surface));
+    border-color: var(--color-success);
+    color: var(--color-ink);
+    font-weight: 700;
+  }
+
+  .easy-chord-guide-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+
+  .instant-jam-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    background-color: color-mix(in oklab, var(--color-canvas) 88%, var(--color-surface));
+    border: 1px solid color-mix(in oklab, var(--color-secondary) 38%, var(--color-border-strong));
+  }
+
+  .instant-jam-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  @media (max-width: 640px) {
+    .instant-jam-steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .instant-jam-step {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-ink);
+    text-align: start;
+    transition: border-color 120ms ease, background-color 120ms ease;
+
+    &:hover:not(.is-active) {
+      border-color: var(--color-secondary);
+    }
+
+    &.is-active {
+      border-color: var(--color-accent);
+      background-color: color-mix(in oklab, var(--color-accent) 16%, var(--color-surface));
+      box-shadow: var(--glow-accent);
+    }
+  }
+
   .easy-mood-card {
     display: flex;
     flex-direction: column;

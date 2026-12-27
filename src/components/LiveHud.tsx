@@ -464,260 +464,353 @@ export function LiveHud({
         className="hud-popover"
         popover="auto"
       >
-          <div className="hud-popover-header">
-            <span className="field-label">Instrument &amp; Display</span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              popoverTarget="hud-controls-popover"
-              popoverTargetAction="hide"
-            >
-              Done
-            </button>
-          </div>
+        <div className="hud-popover-header">
+          <span className="field-label">
+            {simpleMode ? 'Sound & Keys' : 'Instrument & Display'}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            popoverTarget="hud-controls-popover"
+            popoverTargetAction="hide"
+          >
+            Done
+          </button>
+        </div>
 
-          <div className="controls-row">
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={muted}
-              onClick={onToggleMute}
-            >
-              {muted ? 'Unmute' : 'Mute'}
-            </button>
-            <label className="control-field" htmlFor="volume-slider" style={{ flex: '1 1 120px' }}>
-              <span>Vol</span>
-              <input
-                id="volume-slider"
-                className="volume-slider"
-                style={{ inlineSize: '100%' }}
-                type="range"
-                min="0"
-                max="1"
-                step="0.02"
-                value={muted ? 0 : volume}
-                aria-label="Master volume"
-                onChange={(e) => onVolumeChange(Number(e.target.value))}
-              />
-            </label>
-          </div>
+        <div className="controls-row">
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={muted}
+            onClick={onToggleMute}
+          >
+            {muted ? 'Unmute' : 'Mute'}
+          </button>
+          <label className="control-field" htmlFor="volume-slider" style={{ flex: '1 1 120px' }}>
+            <span>Vol</span>
+            <input
+              id="volume-slider"
+              className="volume-slider"
+              style={{ inlineSize: '100%' }}
+              type="range"
+              min="0"
+              max="1"
+              step="0.02"
+              value={muted ? 0 : volume}
+              aria-label="Master volume"
+              onChange={(e) => onVolumeChange(Number(e.target.value))}
+            />
+          </label>
+        </div>
 
-          <div className="controls-row">
-            <label className="control-field" htmlFor="label-select">
-              <span>Labels</span>
-              <select
-                id="label-select"
-                value={labelMode}
-                onChange={(e) => onLabelModeChange(e.target.value as LabelMode)}
-              >
-                <option value="notes">Notes</option>
-                <option value="intervals">Intervals</option>
-                <option value="keys">Shortcuts</option>
-                <option value="off">Off</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={showFingering}
-              onClick={onToggleFingering}
-            >
-              Fingers
-            </button>
-          </div>
+        {simpleMode ? (
+          <>
+            <div className="field-block">
+              <span className="field-label">Labels on Keys</span>
+              <div className="sub-switcher" role="group" aria-label="Labels on piano keys">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={labelMode === 'notes'}
+                  onClick={() => onLabelModeChange('notes')}
+                >
+                  Letters
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={labelMode === 'keys'}
+                  onClick={() => onLabelModeChange('keys')}
+                >
+                  PC Keys
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={labelMode === 'off'}
+                  onClick={() => onLabelModeChange('off')}
+                >
+                  Off
+                </button>
+              </div>
+            </div>
 
-          <div className="controls-row">
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={layoutMode === '27-fm1'}
-              onClick={onToggleLayout}
-              title="Switch between 37-key studio and 27-key M-VAVE FM-1 layout"
-            >
-              {layoutMode === '27-fm1' ? 'FM-1 (27)' : '37 Keys'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={sustainDown}
-              onClick={onToggleSustain}
-            >
-              Sustain {sustainDown ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={synthEnabled}
-              onClick={onToggleSynth}
-            >
-              Synth {synthEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={typingEnabled}
-              onClick={onToggleTyping}
-            >
-              Keys {typingEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={visualizerEnabled}
-              onClick={onToggleVisualizer}
-            >
-              Visualizer {visualizerEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={chordPadsEnabled}
-              onClick={onToggleChordPads}
-            >
-              Chord Pads {chordPadsEnabled ? 'On' : 'Off'}
-            </button>
-          </div>
+            <div className="field-block">
+              <span className="field-label">Keyboard Size &amp; Position</span>
+              <div className="controls-row">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={layoutMode === '27-fm1'}
+                  onClick={onToggleLayout}
+                >
+                  {layoutMode === '27-fm1' ? '27-Key FM-1' : '37 Keys'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={startMidi <= 24}
+                  onClick={() => onShiftOctave(-12)}
+                >
+                  Lower
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={startMidi === 48}
+                  onClick={() => onShiftOctave(48 - startMidi)}
+                >
+                  Middle C
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={startMidi >= 72}
+                  onClick={() => onShiftOctave(12)}
+                >
+                  Higher
+                </button>
+              </div>
+            </div>
 
-          <div className="hud-popover-divider" />
-          <span className="field-label">Vaporwave FX Rack</span>
-          <div className="controls-row">
-            <label className="control-field" htmlFor="hud-fx-preset" style={{ flex: '1 1 180px' }}>
-              <span>FX</span>
-              <select
-                id="hud-fx-preset"
-                value={fxSettings.presetId}
-                onChange={(e) => {
-                  const val = e.target.value as FxPresetId;
-                  if (val !== 'custom') {
-                    onFxSettingsChange(getFxPresetSettings(val));
+            <div className="hud-popover-divider" />
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="field-label">Chill Backing Beat</span>
+              <button
+                type="button"
+                className={`btn btn-sm ${groovePlaying ? 'btn-danger' : 'btn-secondary'}`}
+                onClick={() => {
+                  if (!groovePlaying) {
+                    onGroovePresetChange('vaporwave');
                   }
+                  onToggleGroovePlay();
                 }}
               >
-                {FX_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-                {fxSettings.presetId === 'custom' && <option value="custom">Custom FX</option>}
-              </select>
-            </label>
-          </div>
-          <div className="fx-sliders-grid">
-            <label className="dx7-slider-row" htmlFor="fx-chorus">
-              <span>Chorus {Math.round(fxSettings.chorus * 100)}%</span>
-              <input
-                id="fx-chorus"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={fxSettings.chorus}
-                onChange={(e) =>
-                  onFxSettingsChange({
-                    ...fxSettings,
-                    presetId: 'custom',
-                    chorus: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label className="dx7-slider-row" htmlFor="fx-delay">
-              <span>Echo {Math.round(fxSettings.delay * 100)}%</span>
-              <input
-                id="fx-delay"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={fxSettings.delay}
-                onChange={(e) =>
-                  onFxSettingsChange({
-                    ...fxSettings,
-                    presetId: 'custom',
-                    delay: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label className="dx7-slider-row" htmlFor="fx-reverb">
-              <span>Reverb {Math.round(fxSettings.reverb * 100)}%</span>
-              <input
-                id="fx-reverb"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={fxSettings.reverb}
-                onChange={(e) =>
-                  onFxSettingsChange({
-                    ...fxSettings,
-                    presetId: 'custom',
-                    reverb: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label className="dx7-slider-row" htmlFor="fx-warmth">
-              <span>Warmth {Math.round(fxSettings.warmth * 100)}%</span>
-              <input
-                id="fx-warmth"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={fxSettings.warmth}
-                onChange={(e) =>
-                  onFxSettingsChange({
-                    ...fxSettings,
-                    presetId: 'custom',
-                    warmth: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-          </div>
-
-          <div className="hud-popover-divider" />
-          <span className="field-label">Backing Groove</span>
-          <div className="controls-row">
-            <label className="control-field" htmlFor="hud-groove-select" style={{ flex: '1 1 140px' }}>
-              <span>Beat</span>
-              <select
-                id="hud-groove-select"
-                value={groovePreset}
-                onChange={(e) => onGroovePresetChange(e.target.value as GroovePresetId)}
+                {groovePlaying ? '■ Stop Beat' : '▶ Vaporwave Beat'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="controls-row">
+              <label className="control-field" htmlFor="label-select">
+                <span>Labels</span>
+                <select
+                  id="label-select"
+                  value={labelMode}
+                  onChange={(e) => onLabelModeChange(e.target.value as LabelMode)}
+                >
+                  <option value="notes">Notes</option>
+                  <option value="intervals">Intervals</option>
+                  <option value="keys">Shortcuts</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={showFingering}
+                onClick={onToggleFingering}
               >
-                {GROOVE_PRESETS.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className={`btn btn-sm ${groovePlaying ? 'btn-danger' : 'btn-primary'}`}
-              onClick={onToggleGroovePlay}
-            >
-              {groovePlaying ? '■ Stop' : '▶ Groove'}
-            </button>
-          </div>
-          <div className="controls-row">
-            <label className="control-field" htmlFor="hud-groove-bpm" style={{ flex: '1 1 160px' }}>
-              <span>{grooveBpm} BPM</span>
-              <input
-                id="hud-groove-bpm"
-                style={{ flex: 1 }}
-                type="range"
-                min="60"
-                max="150"
-                step="2"
-                value={grooveBpm}
-                onChange={(e) => onGrooveBpmChange(Number(e.target.value))}
-              />
-            </label>
-          </div>
-        </div>
+                Fingers
+              </button>
+            </div>
+
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={layoutMode === '27-fm1'}
+                onClick={onToggleLayout}
+                title="Switch between 37-key studio and 27-key M-VAVE FM-1 layout"
+              >
+                {layoutMode === '27-fm1' ? 'FM-1 (27)' : '37 Keys'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={sustainDown}
+                onClick={onToggleSustain}
+              >
+                Sustain {sustainDown ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={synthEnabled}
+                onClick={onToggleSynth}
+              >
+                Synth {synthEnabled ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={typingEnabled}
+                onClick={onToggleTyping}
+              >
+                Keys {typingEnabled ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={visualizerEnabled}
+                onClick={onToggleVisualizer}
+              >
+                Visualizer {visualizerEnabled ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={chordPadsEnabled}
+                onClick={onToggleChordPads}
+              >
+                Chord Pads {chordPadsEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            <div className="hud-popover-divider" />
+            <span className="field-label">Vaporwave FX Rack</span>
+            <div className="controls-row">
+              <label className="control-field" htmlFor="hud-fx-preset" style={{ flex: '1 1 180px' }}>
+                <span>FX</span>
+                <select
+                  id="hud-fx-preset"
+                  value={fxSettings.presetId}
+                  onChange={(e) => {
+                    const val = e.target.value as FxPresetId;
+                    if (val !== 'custom') {
+                      onFxSettingsChange(getFxPresetSettings(val));
+                    }
+                  }}
+                >
+                  {FX_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                  {fxSettings.presetId === 'custom' && <option value="custom">Custom FX</option>}
+                </select>
+              </label>
+            </div>
+            <div className="fx-sliders-grid">
+              <label className="dx7-slider-row" htmlFor="fx-chorus">
+                <span>Chorus {Math.round(fxSettings.chorus * 100)}%</span>
+                <input
+                  id="fx-chorus"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={fxSettings.chorus}
+                  onChange={(e) =>
+                    onFxSettingsChange({
+                      ...fxSettings,
+                      presetId: 'custom',
+                      chorus: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label className="dx7-slider-row" htmlFor="fx-delay">
+                <span>Echo {Math.round(fxSettings.delay * 100)}%</span>
+                <input
+                  id="fx-delay"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={fxSettings.delay}
+                  onChange={(e) =>
+                    onFxSettingsChange({
+                      ...fxSettings,
+                      presetId: 'custom',
+                      delay: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label className="dx7-slider-row" htmlFor="fx-reverb">
+                <span>Reverb {Math.round(fxSettings.reverb * 100)}%</span>
+                <input
+                  id="fx-reverb"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={fxSettings.reverb}
+                  onChange={(e) =>
+                    onFxSettingsChange({
+                      ...fxSettings,
+                      presetId: 'custom',
+                      reverb: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label className="dx7-slider-row" htmlFor="fx-warmth">
+                <span>Warmth {Math.round(fxSettings.warmth * 100)}%</span>
+                <input
+                  id="fx-warmth"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={fxSettings.warmth}
+                  onChange={(e) =>
+                    onFxSettingsChange({
+                      ...fxSettings,
+                      presetId: 'custom',
+                      warmth: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+            </div>
+
+            <div className="hud-popover-divider" />
+            <span className="field-label">Backing Groove</span>
+            <div className="controls-row">
+              <label className="control-field" htmlFor="hud-groove-select" style={{ flex: '1 1 140px' }}>
+                <span>Beat</span>
+                <select
+                  id="hud-groove-select"
+                  value={groovePreset}
+                  onChange={(e) => onGroovePresetChange(e.target.value as GroovePresetId)}
+                >
+                  {GROOVE_PRESETS.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`btn btn-sm ${groovePlaying ? 'btn-danger' : 'btn-primary'}`}
+                onClick={onToggleGroovePlay}
+              >
+                {groovePlaying ? '■ Stop' : '▶ Groove'}
+              </button>
+            </div>
+            <div className="controls-row">
+              <label className="control-field" htmlFor="hud-groove-bpm" style={{ flex: '1 1 160px' }}>
+                <span>{grooveBpm} BPM</span>
+                <input
+                  id="hud-groove-bpm"
+                  style={{ flex: 1 }}
+                  type="range"
+                  min="60"
+                  max="150"
+                  step="2"
+                  value={grooveBpm}
+                  onChange={(e) => onGrooveBpmChange(Number(e.target.value))}
+                />
+              </label>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }
