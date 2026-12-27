@@ -1,7 +1,7 @@
 import { parseMidiDraft } from './midiFileParser';
 import { parseMusicXmlDraft } from './musicXmlParser';
 import { unpackMxlArchive } from './mxlUnpacker';
-import type { SongDef, SongNoteEvent } from './songs';
+import type { SongDef, SongNoteEvent, SongPedalEvent } from './songs';
 
 export type TrackHandAssignment = 'rh' | 'lh' | 'off';
 
@@ -31,6 +31,7 @@ export interface ParsedScoreDraft {
   beatsPerBar: number;
   tracks: ScoreTrackInfo[];
   rawNotes: DraftRawNote[];
+  pedalEvents?: SongPedalEvent[];
   trimmedCount: number;
 }
 
@@ -61,6 +62,13 @@ export function buildSongFromDraft(
     Math.ceil(Math.max(...notes.map((n) => n.startBeat + n.durationBeats))),
   );
 
+  const pedalEvents = draft.pedalEvents
+    ?.map((p) => ({
+      startBeat: Math.max(0, Math.round((p.startBeat - minBeat) * 100) / 100),
+      endBeat: Math.max(0, Math.round((p.endBeat - minBeat) * 100) / 100),
+    }))
+    .filter((p) => p.endBeat > p.startBeat);
+
   return {
     id: `imported-${draft.sourceKind}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     title: draft.title,
@@ -71,6 +79,7 @@ export function buildSongFromDraft(
     beatsPerBar: draft.beatsPerBar,
     totalBeats,
     notes,
+    pedalEvents: pedalEvents && pedalEvents.length > 0 ? pedalEvents : undefined,
   };
 }
 

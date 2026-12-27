@@ -17,7 +17,7 @@ import {
 } from '../music/progressions';
 import type { SongDef } from '../music/songs';
 import { CHROMATIC_ROOTS, type ChordQualityId, normalizePc } from '../music/theory';
-import { LeadSheetStudio } from './LeadSheetStudio';
+import { LeadSheetStudio, type IncomingLeadSheet } from './LeadSheetStudio';
 import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
 
 interface ProgressionStudioProps {
@@ -26,6 +26,7 @@ interface ProgressionStudioProps {
   onConsumeRolledNotes?: () => void;
   lastNoteEvent: LiveNoteEvent | null;
   initialKeyRootPc: number;
+  incomingLeadSheet?: IncomingLeadSheet | null;
   customProgressions: readonly ProgressionDef[];
   metronomeEnabled: boolean;
   onToggleMetronome: () => void;
@@ -70,6 +71,7 @@ export function ProgressionStudio({
   onConsumeRolledNotes,
   lastNoteEvent,
   initialKeyRootPc,
+  incomingLeadSheet,
   customProgressions,
   metronomeEnabled,
   onToggleMetronome,
@@ -80,7 +82,10 @@ export function ProgressionStudio({
   onPlaybackNotesChange,
   onAnnounce,
 }: ProgressionStudioProps) {
-  const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'builder' | 'looper'>('presets');
+  const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'builder' | 'looper'>(
+    incomingLeadSheet ? 'leadsheet' : 'presets',
+  );
+  const lastIncomingSeqRef = useRef(incomingLeadSheet?.seq ?? 0);
   const [progressionId, setProgressionId] = useState(PROGRESSIONS[0].id);
   const [keyRootPc, setKeyRootPc] = useState(initialKeyRootPc);
   const [voiceLed, setVoiceLed] = useState(true);
@@ -129,6 +134,13 @@ export function ProgressionStudio({
   useEffect(() => {
     setKeyRootPc(initialKeyRootPc);
   }, [initialKeyRootPc]);
+
+  useEffect(() => {
+    if (!incomingLeadSheet || incomingLeadSheet.seq === lastIncomingSeqRef.current) return;
+    lastIncomingSeqRef.current = incomingLeadSheet.seq;
+    setSubView('leadsheet');
+    setBpm(incomingLeadSheet.bpm);
+  }, [incomingLeadSheet]);
 
   const allProgressions = useMemo(
     () => [...PROGRESSIONS, ...customProgressions],
@@ -509,6 +521,7 @@ export function ProgressionStudio({
       {subView === 'leadsheet' ? (
         <LeadSheetStudio
           bpm={bpm}
+          incomingLeadSheet={incomingLeadSheet}
           onBpmChange={setBpm}
           onHighlightStep={onHighlightStep}
           onPlaybackNotesChange={onPlaybackNotesChange}

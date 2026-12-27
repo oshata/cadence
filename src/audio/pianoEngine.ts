@@ -1,5 +1,6 @@
 import { midiToFreq } from '../music/theory';
 import { pianoSampler, type SamplerProgress } from './pianoSampler';
+import { PracticeAudioRecorder, type RecordedTake } from './wavRecorder';
 
 export type PianoPreset = 'grand' | 'sampled' | 'electric' | 'felt';
 
@@ -42,6 +43,7 @@ class PianoEngine {
   private midiOutputSink: MidiOutputSink | null = null;
   private sequenceToken = 0;
   private scheduledTimers = new Set<number>();
+  private recorder = new PracticeAudioRecorder();
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -170,6 +172,21 @@ class PianoEngine {
 
   public subscribeSampler(listener: (p: SamplerProgress) => void): () => void {
     return pianoSampler.subscribe(listener);
+  }
+
+  public startRecording(): boolean {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return false;
+    this.recorder.start(ctx, this.masterGain);
+    return true;
+  }
+
+  public stopRecording(): RecordedTake | null {
+    return this.recorder.stop(this.masterGain);
+  }
+
+  public isRecording(): boolean {
+    return this.recorder.isRecording();
   }
 
   public setSynthEnabled(enabled: boolean): void {

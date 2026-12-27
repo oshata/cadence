@@ -1,21 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
 import { ChordExplorer } from './components/ChordExplorer';
-import { CircleOfFifths } from './components/CircleOfFifths';
-import {
-  FallingNotesControls,
-  FallingNotesRoll,
-  type SongPracticeMode,
-  type SongSessionState,
-  type SongVisualMode,
+import type {
+  SongPracticeMode,
+  SongSessionState,
+  SongVisualMode,
 } from './components/FallingNotesStudio';
-import { Fm1PatchStudio } from './components/Fm1PatchStudio';
-import { LessonsAndScales, type LearnSubView } from './components/LessonsAndScales';
+import type { IncomingLeadSheet } from './components/LeadSheetStudio';
+import type { LearnSubView } from './components/LessonsAndScales';
 import { LiveHud } from './components/LiveHud';
 import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
-import { PracticeQuiz } from './components/PracticeQuiz';
-import { ProgressionStudio } from './components/ProgressionStudio';
 import type { LiveNoteEvent } from './components/PhraseLooper';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useKeyboardInput } from './hooks/useKeyboardInput';
@@ -25,6 +29,7 @@ import {
   type LabelMode,
 } from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
+import type { FlowScoreSummary } from './music/flowScoring';
 import {
   computeAutoOctaveStart,
   getLayoutSpan,
@@ -39,6 +44,7 @@ import {
 } from './music/rollingChord';
 import { parseProfileBackup, serializeProfileBackup } from './music/profileBackup';
 import type { BuiltScale } from './music/scales';
+import { transposeSong } from './music/songAnalysis';
 import { findTopTrickySong } from './music/songMastery';
 import {
   SONGS,
@@ -54,6 +60,28 @@ import {
   type SpelledNote,
 } from './music/theory';
 import { buildStyledVoicing, type VoicingStyleId } from './music/voicings';
+
+const CircleOfFifths = lazy(() =>
+  import('./components/CircleOfFifths').then((m) => ({ default: m.CircleOfFifths })),
+);
+const FallingNotesControls = lazy(() =>
+  import('./components/FallingNotesStudio').then((m) => ({ default: m.FallingNotesControls })),
+);
+const FallingNotesRoll = lazy(() =>
+  import('./components/FallingNotesStudio').then((m) => ({ default: m.FallingNotesRoll })),
+);
+const Fm1PatchStudio = lazy(() =>
+  import('./components/Fm1PatchStudio').then((m) => ({ default: m.Fm1PatchStudio })),
+);
+const LessonsAndScales = lazy(() =>
+  import('./components/LessonsAndScales').then((m) => ({ default: m.LessonsAndScales })),
+);
+const PracticeQuiz = lazy(() =>
+  import('./components/PracticeQuiz').then((m) => ({ default: m.PracticeQuiz })),
+);
+const ProgressionStudio = lazy(() =>
+  import('./components/ProgressionStudio').then((m) => ({ default: m.ProgressionStudio })),
+);
 
 type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz' | 'fm1';
 type NoteSource = 'pointer' | 'computer' | 'midi' | 'playback';
@@ -100,6 +128,8 @@ export function App() {
   const [chordInversion, setChordInversion] = useState(0);
   const [chordVoicingStyle, setChordVoicingStyle] = useState<VoicingStyleId>('close');
   const [progressionKeyPc, setProgressionKeyPc] = useState(0);
+  const [incomingLeadSheet, setIncomingLeadSheet] = useState<IncomingLeadSheet | null>(null);
+  const leadSheetSeqRef = useRef(0);
 
   // Secondary tab highlights
   const [activeProgStep, setActiveProgStep] = useState<ResolvedProgressionStep | null>(null);
@@ -123,6 +153,8 @@ export function App() {
     visualMode: 'roll',
     handFilter: 'both',
     tempoScale: 1,
+    transposeSemitones: 0,
+    showHarmony: false,
     loopEnabled: false,
     loopStartBar: 1,
     loopEndBar: Math.min(4, getSongTotalBars(SONGS[0])),
@@ -134,6 +166,8 @@ export function App() {
     totalCheckpoints: 0,
     finished: false,
     currentCheckpoint: null,
+    flowScore: null,
+    countInRemaining: 0,
   });
   const [songRestartToken, setSongRestartToken] = useState(0);
   const [smartFitEnabled, setSmartFitEnabled] = useState(true);
@@ -146,13 +180,17 @@ export function App() {
     () => allSongs.find((s) => s.id === songSession.songId) ?? SONGS[0],
     [allSongs, songSession.songId],
   );
+  const transposedActiveSong = useMemo(
+    () => transposeSong(activeSong, songSession.transposeSemitones),
+    [activeSong, songSession.transposeSemitones],
+  );
   const trickySongPrompt = useMemo(
     () => findTopTrickySong(progress.songMastery, allSongs),
     [allSongs, progress.songMastery],
   );
   const loopBounds = useMemo(
-    () => computeLoopBeatBounds(activeSong, songSession.loopStartBar, songSession.loopEndBar),
-    [activeSong, songSession.loopStartBar, songSession.loopEndBar],
+    () => computeLoopBeatBounds(transposedActiveSong, songSession.loopStartBar, songSession.loopEndBar),
+    [transposedActiveSong, songSession.loopStartBar, songSession.loopEndBar],
   );
 
   // Active pressed notes tracked per source so overlapping inputs never cut off early
@@ -169,6 +207,7 @@ export function App() {
 
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const [practiceNotes, setPracticeNotes] = useState<Set<number>>(new Set());
+  const [lastVelocity, setLastVelocity] = useState<number | null>(null);
   const [lastPressedMidi, setLastPressedMidi] = useState<{ midi: number; seq: number } | null>(null);
   const [lastNoteEvent, setLastNoteEvent] = useState<LiveNoteEvent | null>(null);
   const pressSeqRef = useRef(0);
@@ -287,6 +326,7 @@ export function App() {
       }
       if (source !== 'playback') {
         pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
+        setLastVelocity(velocity);
         if (rolledGraceRef.current) {
           recordNotePress(recentPressesRef.current, midi, performance.now());
         }
@@ -561,8 +601,16 @@ export function App() {
       totalCheckpoints: number;
       finished: boolean;
       currentCheckpoint: SongSessionState['currentCheckpoint'];
+      flowScore?: FlowScoreSummary | null;
+      countInRemaining?: number;
     }) => {
-      setSongSession((prev) => ({ ...prev, ...update }));
+      setSongSession((prev) => ({
+        ...prev,
+        ...update,
+        flowScore: update.flowScore !== undefined ? update.flowScore : prev.flowScore,
+        countInRemaining:
+          update.countInRemaining !== undefined ? update.countInRemaining : prev.countInRemaining,
+      }));
     },
     [],
   );
@@ -721,14 +769,17 @@ export function App() {
             />
           )}
 
-          {activeTab === 'progressions' && (
-            <ProgressionStudio
-              activeNotes={activeNotes}
-              practiceNotes={practiceNotes}
-              onConsumeRolledNotes={consumeRolledNotes}
-              lastNoteEvent={lastNoteEvent}
-              initialKeyRootPc={progressionKeyPc}
-              customProgressions={progress.customProgressions}
+          {activeTab !== 'chords' && (
+            <Suspense fallback={<div className="muted" style={{ padding: '1rem' }}>Loading studio…</div>}>
+              {activeTab === 'progressions' && (
+                <ProgressionStudio
+                  activeNotes={activeNotes}
+                  practiceNotes={practiceNotes}
+                  onConsumeRolledNotes={consumeRolledNotes}
+                  lastNoteEvent={lastNoteEvent}
+                  initialKeyRootPc={progressionKeyPc}
+                  incomingLeadSheet={incomingLeadSheet}
+                  customProgressions={progress.customProgressions}
               metronomeEnabled={progress.metronomeEnabled}
               onToggleMetronome={() =>
                 updatePreference('metronomeEnabled', !progress.metronomeEnabled)
@@ -804,6 +855,7 @@ export function App() {
                 setSongSession((prev) => ({
                   ...prev,
                   songId: id,
+                  transposeSemitones: 0,
                   loopStartBar: 1,
                   loopEndBar: Math.min(4, getSongTotalBars(target)),
                   loopPassCount: 0,
@@ -844,6 +896,30 @@ export function App() {
               onTempoScaleChange={(tempoScale) =>
                 setSongSession((prev) => ({ ...prev, tempoScale }))
               }
+              onTransposeChange={(transposeSemitones) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  transposeSemitones,
+                  isPlaying: false,
+                  finished: false,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onToggleHarmony={() =>
+                setSongSession((prev) => ({ ...prev, showHarmony: !prev.showHarmony }))
+              }
+              onOpenChordsInLeadSheet={(text, bpm, beatsPerBar) => {
+                handleStopSound();
+                leadSheetSeqRef.current += 1;
+                setIncomingLeadSheet({
+                  text,
+                  bpm,
+                  beatsPerBar,
+                  seq: leadSheetSeqRef.current,
+                });
+                setActiveTab('progressions');
+              }}
               onToggleLoop={() => {
                 pianoEngine.releaseAll();
                 setSongSession((prev) => ({
@@ -977,12 +1053,15 @@ export function App() {
               onAnnounce={announce}
             />
           )}
+            </Suspense>
+          )}
         </div>
 
         {/* Instrument Console + Piano Keyboard */}
         <div className="instrument-stage">
           <LiveHud
             activeNotes={activeNotes}
+            lastVelocity={lastVelocity}
             targetNotes={targetStaffNotes}
             rootPc={targetRootPc}
             startMidi={startMidi}
@@ -1034,32 +1113,35 @@ export function App() {
             typingEnabled={progress.typingEnabled}
             topSlot={
               activeTab === 'songs' ? (
-                <FallingNotesRoll
-                  song={activeSong}
-                  mode={songSession.mode}
-                  visualMode={songSession.visualMode}
-                  handFilter={songSession.handFilter}
-                  smartFitEnabled={smartFitEnabled}
-                  tempoScale={songSession.tempoScale}
-                  loopEnabled={songSession.loopEnabled}
-                  loopStartBeat={loopBounds.startBeat}
-                  loopEndBeat={loopBounds.endBeat}
-                  isPlaying={songSession.isPlaying}
-                  restartToken={songRestartToken}
-                  startMidi={startMidi}
-                  layoutMode={layoutMode}
-                  activeNotes={activeNotes}
-                  practiceNotes={practiceNotes}
-                  lastPressedMidi={lastPressedMidi}
-                  onSmartFitInfo={setSmartFitFoldedCount}
-                  onLoopPassComplete={handleLoopPassComplete}
-                  onConsumeRolledNotes={consumeRolledNotes}
-                  onSongMasteryRecorded={recordSongMastery}
-                  onProgressUpdate={handleSongProgress}
-                  onPlaybackNotesChange={setPlaybackNotes}
-                  onFinished={handleSongFinished}
-                  onAnnounce={announce}
-                />
+                <Suspense fallback={<div className="falling-notes-wrap" />}>
+                  <FallingNotesRoll
+                    song={transposedActiveSong}
+                    mode={songSession.mode}
+                    visualMode={songSession.visualMode}
+                    handFilter={songSession.handFilter}
+                    smartFitEnabled={smartFitEnabled}
+                    showHarmony={songSession.showHarmony}
+                    tempoScale={songSession.tempoScale}
+                    loopEnabled={songSession.loopEnabled}
+                    loopStartBeat={loopBounds.startBeat}
+                    loopEndBeat={loopBounds.endBeat}
+                    isPlaying={songSession.isPlaying}
+                    restartToken={songRestartToken}
+                    startMidi={startMidi}
+                    layoutMode={layoutMode}
+                    activeNotes={activeNotes}
+                    practiceNotes={practiceNotes}
+                    lastPressedMidi={lastPressedMidi}
+                    onSmartFitInfo={setSmartFitFoldedCount}
+                    onLoopPassComplete={handleLoopPassComplete}
+                    onConsumeRolledNotes={consumeRolledNotes}
+                    onSongMasteryRecorded={recordSongMastery}
+                    onProgressUpdate={handleSongProgress}
+                    onPlaybackNotesChange={setPlaybackNotes}
+                    onFinished={handleSongFinished}
+                    onAnnounce={announce}
+                  />
+                </Suspense>
               ) : undefined
             }
             onNoteOn={(m, s) => handleNoteOn(m, s, 0.8)}

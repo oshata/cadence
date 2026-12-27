@@ -11,8 +11,16 @@ import {
 } from '../music/leadSheet';
 import type { ResolvedProgressionStep } from '../music/progressions';
 
+export interface IncomingLeadSheet {
+  text: string;
+  bpm: number;
+  beatsPerBar: number;
+  seq: number;
+}
+
 interface LeadSheetStudioProps {
   bpm: number;
+  incomingLeadSheet?: IncomingLeadSheet | null;
   onBpmChange: (bpm: number) => void;
   onHighlightStep: (step: ResolvedProgressionStep | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
@@ -21,14 +29,20 @@ interface LeadSheetStudioProps {
 
 export function LeadSheetStudio({
   bpm,
+  incomingLeadSheet,
   onBpmChange,
   onHighlightStep,
   onPlaybackNotesChange,
   onAnnounce,
 }: LeadSheetStudioProps) {
   const [templateId, setTemplateId] = useState(LEAD_SHEET_TEMPLATES[0].id);
-  const [chartText, setChartText] = useState(LEAD_SHEET_TEMPLATES[0].text);
-  const [beatsPerBar, setBeatsPerBar] = useState(LEAD_SHEET_TEMPLATES[0].beatsPerBar);
+  const [chartText, setChartText] = useState(
+    incomingLeadSheet ? incomingLeadSheet.text : LEAD_SHEET_TEMPLATES[0].text,
+  );
+  const [beatsPerBar, setBeatsPerBar] = useState(
+    incomingLeadSheet ? incomingLeadSheet.beatsPerBar : LEAD_SHEET_TEMPLATES[0].beatsPerBar,
+  );
+  const lastIncomingSeqRef = useRef(incomingLeadSheet?.seq ?? 0);
   const [transpose, setTranspose] = useState(0);
   const [voiceLed, setVoiceLed] = useState(true);
   const [patternId, setPatternId] = useState<CompingPatternId>('crystal-rpg');
@@ -62,6 +76,19 @@ export function LeadSheetStudio({
       onPlaybackNotesChange([]);
     };
   }, [onPlaybackNotesChange]);
+
+  useEffect(() => {
+    if (!incomingLeadSheet || incomingLeadSheet.seq === lastIncomingSeqRef.current) return;
+    lastIncomingSeqRef.current = incomingLeadSheet.seq;
+    clearTimers();
+    setIsPlaying(false);
+    setTemplateId('imported-from-song');
+    setChartText(incomingLeadSheet.text);
+    setBeatsPerBar(incomingLeadSheet.beatsPerBar);
+    setTranspose(0);
+    setActiveStepIdx(0);
+    onBpmChange(incomingLeadSheet.bpm);
+  }, [incomingLeadSheet, onBpmChange]);
 
   useEffect(() => {
     const step = parsed.flatSteps[activeStepIdx] ?? parsed.flatSteps[0] ?? null;

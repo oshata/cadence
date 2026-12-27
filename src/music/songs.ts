@@ -10,6 +10,11 @@ export interface SongNoteEvent {
   label?: string;
 }
 
+export interface SongPedalEvent {
+  startBeat: number;
+  endBeat: number;
+}
+
 export interface SongDef {
   id: string;
   title: string;
@@ -21,6 +26,7 @@ export interface SongDef {
   category?: 'classic' | 'jrpg' | 'jazz';
   totalBeats: number;
   notes: SongNoteEvent[];
+  pedalEvents?: SongPedalEvent[];
 }
 
 export interface SongCheckpoint {

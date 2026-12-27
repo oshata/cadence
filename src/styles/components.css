@@ -1492,6 +1492,77 @@
     }
   }
 
+  /* Wave-7: Flow mode score, Song Harmony Analyzer, Dynamics meter & Recorder */
+  .harmony-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-secondary);
+    background-color: var(--color-secondary-tint);
+  }
+
+  .harmony-bar-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .flow-score-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-accent);
+    background-color: var(--color-accent-tint);
+    font-size: var(--text-xs);
+  }
+
+  .velocity-meter {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-block-start: 0.15rem;
+  }
+
+  .velocity-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.7rem;
+    padding: 0.08rem 0.32rem;
+    border-radius: var(--radius-xs);
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 700;
+    font-size: 0.75rem;
+    background-color: var(--color-subtle);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .velocity-track {
+    flex: 1 1 80px;
+    max-inline-size: 110px;
+    block-size: 0.38rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-subtle);
+    border: 1px solid var(--color-border);
+    overflow: hidden;
+  }
+
+  .velocity-fill {
+    block-size: 100%;
+    background-color: var(--color-accent);
+    transition: inline-size 80ms ease;
+  }
+
+  .sheet-pedal {
+    fill: var(--color-ink-secondary);
+    color: var(--color-ink-secondary);
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

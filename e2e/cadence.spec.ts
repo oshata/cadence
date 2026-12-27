@@ -58,13 +58,31 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-ab-loop.png`, fullPage: true });
 
-    // Switch to Split View (scrolling Sheet Music + compact Falling Notes) & capture screenshot
+    // Switch to Split View (scrolling Sheet Music + compact Falling Notes), enable Harmony Analyzer & Transpose
     await page.getByRole('button', { name: 'Split View' }).click();
+    await page.getByRole('button', { name: /Harmony Analyzer:/ }).click();
+    await expect(page.getByText(/Why This Song Works/)).toBeVisible();
+    await page.getByRole('button', { name: 'Flow Mode' }).click();
+    await expect(page.getByText(/Flow Mode Ready/)).toBeVisible();
+    await page.getByRole('button', { name: 'Transpose song up 1 semitone' }).click();
+    await expect(page.getByText('+1 st')).toBeVisible();
     await expect(page.locator('svg.song-sheet-svg')).toBeVisible();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-split-staff.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Original', exact: true }).click();
+    await page.getByRole('button', { name: 'Wait-for-Me' }).click();
     await page.getByRole('button', { name: 'Falling Notes' }).click();
+
+    // Verify "Open Chords in Lead Sheets" transfers harmony cleanly and switch back to Songs
+    await page.getByRole('button', { name: 'Open Chords in Lead Sheets' }).click();
+    await expect(page.getByText('Interactive Lead Sheet')).toBeVisible();
+    await expect(page.locator('#lead-sheet-textarea')).toHaveValue(/\[Crystal Prelude \(RPG\)\]/);
+    await page.getByRole('tab', { name: 'Songs' }).click();
+
+    // Verify HUD Dynamics meter & Record Take button are present
+    await expect(page.getByLabel('Touch dynamics velocity meter')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Rec Take/ })).toBeVisible();
 
     // Import compressed .mxl file -> Track & Hand Assignment picker -> import selected tracks
     const mxlBytes = await createDemoMxlBytes(createDemoMusicXml(), true);

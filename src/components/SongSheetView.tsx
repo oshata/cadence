@@ -1,10 +1,18 @@
 import { useId } from 'react';
-import type { SongNoteEvent } from '../music/songs';
+import type { SongNoteEvent, SongPedalEvent } from '../music/songs';
 import { accidentalSymbol, formatMidiSimple } from '../music/theory';
+
+export interface SheetBarChord {
+  startBeat: number;
+  symbol: string;
+  roman?: string;
+}
 
 interface SongSheetViewProps {
   songTitle: string;
   notes: readonly SongNoteEvent[];
+  pedalEvents?: readonly SongPedalEvent[];
+  barChords?: readonly SheetBarChord[];
   currentBeat: number;
   beatsPerBar: number;
   totalBeats: number;
@@ -50,6 +58,8 @@ function ledgerSteps(step: number, clef: 'treble' | 'bass'): number[] {
 export function SongSheetView({
   songTitle,
   notes,
+  pedalEvents,
+  barChords,
   currentBeat,
   beatsPerBar,
   totalBeats,
@@ -178,6 +188,46 @@ export function SongSheetView({
             className="sheet-playhead"
           />
 
+          {/* Analyzed chord & Roman numeral annotations */}
+          {barChords &&
+            barChords.map((ch, idx) => {
+              if (ch.startBeat < windowStart - 0.1 || ch.startBeat > windowEnd - 0.25) return null;
+              const x = AREA_X + (ch.startBeat - windowStart) * pxPerBeat;
+              return (
+                <text
+                  key={`ch-${ch.startBeat}-${idx}`}
+                  x={x + 2}
+                  y={TREBLE_TOP_Y - 10}
+                  textAnchor="start"
+                  className="sheet-chord-label"
+                >
+                  {ch.symbol}
+                  {ch.roman ? ` (${ch.roman})` : ''}
+                </text>
+              );
+            })}
+
+          {/* MIDI CC64 Sustain pedal cues */}
+          {pedalEvents &&
+            pedalEvents.map((p, idx) => {
+              if (p.endBeat < windowStart || p.startBeat > windowEnd) return null;
+              const x1 = AREA_X + Math.max(0, p.startBeat - windowStart) * pxPerBeat;
+              const x2 = AREA_X + Math.min(WINDOW_BEATS, p.endBeat - windowStart) * pxPerBeat;
+              if (x2 - x1 < 8) return null;
+              const py = BASS_TOP_Y + 62;
+              return (
+                <g key={`ped-${idx}`} className="sheet-pedal">
+                  <text x={x1} y={py} fontSize="10" fontStyle="italic" fontWeight="700">
+                    Ped.
+                  </text>
+                  <line x1={x1 + 24} y1={py - 3} x2={Math.max(x1 + 26, x2 - 8)} y2={py - 3} stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" />
+                  <text x={Math.max(x1 + 26, x2 - 6)} y={py} fontSize="10" fontWeight="700">
+                    *
+                  </text>
+                </g>
+              );
+            })}
+
           {/* Notes */}
           {visibleNotes.map((ev, idx) => {
             const spelled = formatMidiSimple(ev.midi, 'sharp');
@@ -203,11 +253,14 @@ export function SongSheetView({
 
             return (
               <g key={`${ev.midi}-${ev.startBeat}-${ev.hand}-${idx}`}>
-                {ev.label && ev.startBeat >= windowStart - 0.1 && ev.startBeat <= windowEnd - 0.25 && (
-                  <text x={x + 2} y={TREBLE_TOP_Y - 10} textAnchor="start" className="sheet-chord-label">
-                    {ev.label}
-                  </text>
-                )}
+                {!barChords &&
+                  ev.label &&
+                  ev.startBeat >= windowStart - 0.1 &&
+                  ev.startBeat <= windowEnd - 0.25 && (
+                    <text x={x + 2} y={TREBLE_TOP_Y - 10} textAnchor="start" className="sheet-chord-label">
+                      {ev.label}
+                    </text>
+                  )}
                 {ledgers.map((ls) => {
                   const ly = yForStep(ls, clef);
                   return (

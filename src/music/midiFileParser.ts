@@ -1,5 +1,5 @@
 import type { DraftRawNote, ParsedScoreDraft, ScoreTrackInfo, TrackHandAssignment } from './scoreImport';
-import type { SongDef, SongNoteEvent } from './songs';
+import type { SongDef, SongNoteEvent, SongPedalEvent } from './songs';
 
 export interface MidiParseResult {
   song: SongDef;
@@ -100,6 +100,7 @@ export function parseMidiFile(
   let parsedTrackCount = 0;
 
   const rawNotes: RawNote[] = [];
+  const rawPedals: { startTick: number; endTick: number }[] = [];
   const trackNames = new Map<number, string>();
 
   while (pos + 8 <= bytes.length && parsedTrackCount < Math.max(1, declaredTracks)) {
@@ -120,6 +121,7 @@ export function parseMidiFile(
     let absTick = 0;
     let runningStatus = 0;
     const openNotes = new Map<string, number[]>();
+    let pedalDownTick: number | null = null;
 
     while (i < chunkEnd) {
       const vlq = readVlq(bytes, i, chunkEnd);
@@ -185,6 +187,19 @@ export function parseMidiFile(
 
         // Skip GM percussion channel 10 (index 9)
         if (channel === 9) continue;
+
+        if (command === 0xb0 && d1 === 64) {
+          // Sustain pedal CC64
+          if (d2 >= 64 && pedalDownTick === null) {
+            pedalDownTick = absTick;
+          } else if (d2 < 64 && pedalDownTick !== null) {
+            if (absTick > pedalDownTick) {
+              rawPedals.push({ startTick: pedalDownTick, endTick: absTick });
+            }
+            pedalDownTick = null;
+          }
+          continue;
+        }
 
         if (command === 0x90 && d2 > 0) {
           const key = `${channel}:${d1}`;
@@ -252,6 +267,12 @@ export function parseMidiFile(
     4,
     Math.ceil(Math.max(...notes.map((n) => n.startBeat + n.durationBeats))),
   );
+  const pedalEvents: SongPedalEvent[] = rawPedals
+    .map((p) => ({
+      startBeat: Math.max(0, Math.round(((p.startTick - minTick) / ppq) * 100) / 100),
+      endBeat: Math.max(0, Math.round(((p.endTick - minTick) / ppq) * 100) / 100),
+    }))
+    .filter((p) => p.endBeat > p.startBeat);
   const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').trim();
 
   return {
@@ -264,6 +285,7 @@ export function parseMidiFile(
       bpm,
       totalBeats,
       notes,
+      pedalEvents: pedalEvents.length > 0 ? pedalEvents : undefined,
     },
     trackCount: parsedTrackCount,
     trimmedCount,
@@ -304,6 +326,7 @@ export function parseMidiDraft(
   let parsedTrackCount = 0;
 
   const rawNotes: RawNote[] = [];
+  const rawPedals: { startTick: number; endTick: number }[] = [];
   const trackNames = new Map<number, string>();
 
   while (pos + 8 <= bytes.length && parsedTrackCount < Math.max(1, declaredTracks)) {
@@ -324,6 +347,7 @@ export function parseMidiDraft(
     let absTick = 0;
     let runningStatus = 0;
     const openNotes = new Map<string, number[]>();
+    let pedalDownTick: number | null = null;
 
     while (i < chunkEnd) {
       const vlq = readVlq(bytes, i, chunkEnd);
@@ -380,6 +404,19 @@ export function parseMidiDraft(
         const d1 = bytes[i++] ?? 0;
         const d2 = isOneByte ? 0 : bytes[i++] ?? 0;
         if (channel === 9) continue;
+
+        if (command === 0xb0 && d1 === 64) {
+          // Sustain pedal CC64
+          if (d2 >= 64 && pedalDownTick === null) {
+            pedalDownTick = absTick;
+          } else if (d2 < 64 && pedalDownTick !== null) {
+            if (absTick > pedalDownTick) {
+              rawPedals.push({ startTick: pedalDownTick, endTick: absTick });
+            }
+            pedalDownTick = null;
+          }
+          continue;
+        }
 
         if (command === 0x90 && d2 > 0) {
           const key = `${channel}:${d1}`;
@@ -452,6 +489,12 @@ export function parseMidiDraft(
   }));
 
   const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').trim();
+  const pedalEvents: SongPedalEvent[] = rawPedals
+    .map((p) => ({
+      startBeat: Math.max(0, Math.round(((p.startTick - minTick) / ppq) * 100) / 100),
+      endBeat: Math.max(0, Math.round(((p.endTick - minTick) / ppq) * 100) / 100),
+    }))
+    .filter((p) => p.endBeat > p.startBeat);
   return {
     sourceKind: 'midi',
     title: cleanTitle || firstTrackName || 'Imported MIDI',
@@ -461,6 +504,7 @@ export function parseMidiDraft(
     beatsPerBar: 4,
     tracks,
     rawNotes: draftNotes,
+    pedalEvents: pedalEvents.length > 0 ? pedalEvents : undefined,
     trimmedCount: Math.max(0, draftNotes.length - MAX_NOTES),
   };
 }

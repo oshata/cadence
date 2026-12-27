@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { pianoEngine, type PianoPreset } from '../audio/pianoEngine';
 import type { BleMidiStatus, MidiStatus } from '../audio/midiController';
+import type { RecordedTake } from '../audio/wavRecorder';
 import type { LabelMode } from '../hooks/useLocalProgress';
 import { detectChord } from '../music/chordDetector';
+import { classifyVelocity } from '../music/dynamics';
 import { getLayoutSpan, type KeyboardLayoutMode } from '../music/keyboardLayout';
 import { formatMidiSimple, type SpelledNote } from '../music/theory';
 import { GrandStaff } from './GrandStaff';
 
 interface LiveHudProps {
   activeNotes: ReadonlySet<number>;
+  lastVelocity: number | null;
   targetNotes: readonly SpelledNote[];
   rootPc?: number;
   startMidi: number;
@@ -41,6 +44,7 @@ interface LiveHudProps {
 
 export function LiveHud({
   activeNotes,
+  lastVelocity,
   targetNotes,
   rootPc,
   startMidi,
@@ -73,11 +77,82 @@ export function LiveHud({
   const [samplerProgress, setSamplerProgress] = useState(() =>
     pianoEngine.getSamplerProgress(),
   );
+  const [isRecording, setIsRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [recordedTake, setRecordedTake] = useState<RecordedTake | null>(null);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const replayAudioRef = useRef<HTMLAudioElement | null>(null);
+  const recTimerRef = useRef<number | null>(null);
 
   useEffect(() => pianoEngine.subscribeSampler(setSamplerProgress), []);
 
+  useEffect(() => {
+    return () => {
+      if (recTimerRef.current !== null) window.clearInterval(recTimerRef.current);
+      if (replayAudioRef.current) {
+        replayAudioRef.current.pause();
+        replayAudioRef.current = null;
+      }
+      if (recordedTake) URL.revokeObjectURL(recordedTake.blobUrl);
+    };
+  }, [recordedTake]);
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      if (recTimerRef.current !== null) {
+        window.clearInterval(recTimerRef.current);
+        recTimerRef.current = null;
+      }
+      setIsRecording(false);
+      const take = pianoEngine.stopRecording();
+      if (take) {
+        setRecordedTake((prev) => {
+          if (prev) URL.revokeObjectURL(prev.blobUrl);
+          return take;
+        });
+      }
+      return;
+    }
+
+    if (replayAudioRef.current) {
+      replayAudioRef.current.pause();
+      setIsReplaying(false);
+    }
+    const ok = pianoEngine.startRecording();
+    if (!ok) return;
+    setIsRecording(true);
+    setRecSeconds(0);
+    recTimerRef.current = window.setInterval(() => {
+      setRecSeconds((s) => s + 1);
+    }, 1000);
+  };
+
+  const toggleReplay = () => {
+    if (!recordedTake) return;
+    if (isReplaying && replayAudioRef.current) {
+      replayAudioRef.current.pause();
+      replayAudioRef.current.currentTime = 0;
+      setIsReplaying(false);
+      return;
+    }
+    const audio = new Audio(recordedTake.blobUrl);
+    replayAudioRef.current = audio;
+    audio.onended = () => setIsReplaying(false);
+    setIsReplaying(true);
+    void audio.play().catch(() => setIsReplaying(false));
+  };
+
+  const downloadWavTake = () => {
+    if (!recordedTake) return;
+    const a = document.createElement('a');
+    a.href = recordedTake.blobUrl;
+    a.download = `cadence-take-${new Date().toISOString().slice(0, 10)}.wav`;
+    a.click();
+  };
+
   const sortedActive = Array.from(activeNotes).sort((a, b) => a - b);
   const detected = detectChord(sortedActive);
+  const dynamic = lastVelocity !== null ? classifyVelocity(lastVelocity) : null;
   const endMidi = startMidi + getLayoutSpan(layoutMode);
 
   const midiBadgeLabel =
@@ -116,6 +191,18 @@ export function LiveHud({
                   {n.name}
                 </span>
               ))}
+        </div>
+        <div className="velocity-meter" aria-label="Touch dynamics velocity meter">
+          <span className="velocity-badge">{dynamic ? dynamic.marking : 'mf'}</span>
+          <div className="velocity-track" aria-hidden="true">
+            <div
+              className="velocity-fill"
+              style={{ inlineSize: `${dynamic ? dynamic.pct : 0}%` }}
+            />
+          </div>
+          <span className="muted" style={{ fontSize: '0.68rem' }}>
+            {dynamic ? dynamic.label : 'Touch'}
+          </span>
         </div>
       </div>
 
@@ -271,6 +358,33 @@ export function LiveHud({
           >
             Keys {typingEnabled ? 'On' : 'Off'}
           </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${isRecording ? 'btn-danger' : 'btn-toggle'}`}
+            aria-pressed={isRecording}
+            disabled={!synthEnabled}
+            onClick={toggleRecording}
+            title="Record live piano audio take to WAV"
+          >
+            {isRecording
+              ? `■ Stop ${Math.floor(recSeconds / 60)}:${String(recSeconds % 60).padStart(2, '0')}`
+              : '● Rec Take'}
+          </button>
+          {recordedTake && !isRecording && (
+            <>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={toggleReplay}>
+                {isReplaying ? '■ Stop' : `▶ ${recordedTake.durationSec}s`}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={downloadWavTake}
+                aria-label="Download recorded take as WAV"
+              >
+                ↓ .wav
+              </button>
+            </>
+          )}
           <button
             type="button"
             className={`status-pill ${anyInputConnected ? 'is-connected' : ''}`}

@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
+import {
+  computeFlowAccuracy,
+  createEmptyFlowScore,
+  evaluateFlowTiming,
+  type FlowHitRating,
+  type FlowScoreSummary,
+} from '../music/flowScoring';
 import { computeKeyboardLayout, type KeyboardLayoutMode } from '../music/keyboardLayout';
 import {
   buildSongFromDraft,
@@ -8,6 +15,11 @@ import {
   type TrackHandAssignment,
 } from '../music/scoreImport';
 import { fitNotesToRange } from '../music/smartFit';
+import {
+  analyzeSongHarmony,
+  computeEasyKeyShift,
+  transposeSong,
+} from '../music/songAnalysis';
 import {
   calculateAttemptAccuracy,
   findTrickyBarRange,
@@ -27,9 +39,9 @@ import {
   type SongNoteEvent,
 } from '../music/songs';
 import { formatMidiSimple } from '../music/theory';
-import { SongSheetView } from './SongSheetView';
+import { SongSheetView, type SheetBarChord } from './SongSheetView';
 
-export type SongPracticeMode = 'wait' | 'listen';
+export type SongPracticeMode = 'wait' | 'flow' | 'listen';
 export type SongVisualMode = 'roll' | 'staff' | 'split';
 type SongCategoryFilter = 'all' | 'jrpg' | 'classic-jazz' | 'imported';
 
@@ -39,6 +51,8 @@ export interface SongSessionState {
   visualMode: SongVisualMode;
   handFilter: HandFilter;
   tempoScale: number;
+  transposeSemitones: number;
+  showHarmony: boolean;
   loopEnabled: boolean;
   loopStartBar: number;
   loopEndBar: number;
@@ -50,6 +64,8 @@ export interface SongSessionState {
   totalCheckpoints: number;
   finished: boolean;
   currentCheckpoint: SongCheckpoint | null;
+  flowScore: FlowScoreSummary | null;
+  countInRemaining: number;
 }
 
 interface FallingNotesControlsProps {
@@ -67,6 +83,9 @@ interface FallingNotesControlsProps {
   onVisualModeChange: (mode: SongVisualMode) => void;
   onHandFilterChange: (filter: HandFilter) => void;
   onTempoScaleChange: (scale: number) => void;
+  onTransposeChange: (semitones: number) => void;
+  onToggleHarmony: () => void;
+  onOpenChordsInLeadSheet: (text: string, bpm: number, beatsPerBar: number) => void;
   onToggleLoop: () => void;
   onLoopBarsChange: (startBar: number, endBar: number) => void;
   onLoopTrickyBars: (startBar: number, endBar: number) => void;
@@ -90,6 +109,9 @@ export function FallingNotesControls({
   onVisualModeChange,
   onHandFilterChange,
   onTempoScaleChange,
+  onTransposeChange,
+  onToggleHarmony,
+  onOpenChordsInLeadSheet,
   onToggleLoop,
   onLoopBarsChange,
   onLoopTrickyBars,
@@ -111,7 +133,13 @@ export function FallingNotesControls({
     return allSongs.filter((s) => s.category === 'classic' || s.category === 'jazz');
   }, [allSongs, categoryFilter, importedSongs]);
 
-  const song = allSongs.find((s) => s.id === session.songId) ?? SONGS[0];
+  const baseSong = allSongs.find((s) => s.id === session.songId) ?? SONGS[0];
+  const song = useMemo(
+    () => transposeSong(baseSong, session.transposeSemitones),
+    [baseSong, session.transposeSemitones],
+  );
+  const harmony = useMemo(() => analyzeSongHarmony(song), [song]);
+  const easyKeyShift = useMemo(() => computeEasyKeyShift(baseSong.keyLabel), [baseSong.keyLabel]);
   const totalBars = getSongTotalBars(song);
   const mastery = songMastery[song.id];
   const trickyRange = findTrickyBarRange(mastery, totalBars);
@@ -371,6 +399,14 @@ export function FallingNotesControls({
             <button
               type="button"
               className="chip"
+              aria-pressed={session.mode === 'flow'}
+              onClick={() => onModeChange('flow')}
+            >
+              Flow Mode
+            </button>
+            <button
+              type="button"
+              className="chip"
               aria-pressed={session.mode === 'listen'}
               onClick={() => onModeChange('listen')}
             >
@@ -442,7 +478,47 @@ export function FallingNotesControls({
             {smartFitEnabled ? 'On' : 'Off'}
             {smartFitEnabled && smartFitFoldedCount > 0 ? ` (${smartFitFoldedCount} folded)` : ''}
           </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={session.showHarmony}
+            onClick={onToggleHarmony}
+          >
+            Harmony Analyzer: {session.showHarmony ? 'On' : 'Off'}
+          </button>
         </div>
+
+        {session.showHarmony && (
+          <section className="harmony-panel" aria-label="Song harmony analysis">
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <div>
+                <span className="field-label">Why This Song Works · {harmony.keyLabel}</span>
+                <p style={{ fontSize: '0.84rem', marginBlockStart: '0.15rem' }}>{harmony.summary}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  onOpenChordsInLeadSheet(
+                    harmony.leadSheetText,
+                    Math.round(song.bpm * session.tempoScale),
+                    getSongBeatsPerBar(song),
+                  )
+                }
+              >
+                Open Chords in Lead Sheets
+              </button>
+            </div>
+            <div className="harmony-bar-pills">
+              {harmony.bars.map((bar) => (
+                <span key={bar.bar} className="note-pill is-chord">
+                  B{bar.bar}: <strong>{bar.symbol}</strong> ({bar.roman})
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       <aside className="info-card" aria-label="Song playback controls">
@@ -500,6 +576,52 @@ export function FallingNotesControls({
               onChange={(e) => onTempoScaleChange(Number(e.target.value))}
             />
           </label>
+        </div>
+
+        <div className="controls-row" aria-label="Song transpose controls">
+          <span className="field-label">Key</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            disabled={session.transposeSemitones <= -6}
+            aria-label="Transpose song down 1 semitone"
+            onClick={() => onTransposeChange(Math.max(-6, session.transposeSemitones - 1))}
+          >
+            −1
+          </button>
+          <span className="control-field" style={{ minInlineSize: '3.2rem', justifyContent: 'center' }}>
+            {session.transposeSemitones > 0
+              ? `+${session.transposeSemitones} st`
+              : `${session.transposeSemitones} st`}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            disabled={session.transposeSemitones >= 6}
+            aria-label="Transpose song up 1 semitone"
+            onClick={() => onTransposeChange(Math.min(6, session.transposeSemitones + 1))}
+          >
+            +1
+          </button>
+          {session.transposeSemitones !== 0 ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onTransposeChange(0)}
+            >
+              Original
+            </button>
+          ) : (
+            easyKeyShift !== 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onTransposeChange(easyKeyShift)}
+              >
+                Easy Key
+              </button>
+            )
+          )}
         </div>
 
         <fieldset className="ab-loop-box">
@@ -586,16 +708,35 @@ export function FallingNotesControls({
           </div>
         </div>
 
+        {session.mode === 'flow' && session.flowScore && (
+          <div className="flow-score-bar" aria-live="polite">
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <strong>
+                {session.isPlaying && session.countInRemaining > 0
+                  ? `Count-in: ${session.countInRemaining}…`
+                  : session.flowScore.lastLabel || 'Flow Mode Ready'}
+              </strong>
+              <span>{session.flowScore.accuracyPct}% flow</span>
+            </div>
+            <div className="muted" style={{ fontSize: '0.73rem' }}>
+              Perfect {session.flowScore.perfect} · On Beat {session.flowScore.good} · Early/Late{' '}
+              {session.flowScore.offTiming} · Missed {session.flowScore.missed}
+            </div>
+          </div>
+        )}
+
         <div className={`feedback-banner ${session.finished ? 'is-success' : 'is-info'}`}>
           <span aria-hidden="true">{session.finished ? '✓' : '♪'}</span>
           <span>
             {session.finished
               ? `Finished ${song.title}! Click Play Again to replay.`
-              : session.currentCheckpoint
-                ? `Next: ${session.currentCheckpoint.chordLabel ? `${session.currentCheckpoint.chordLabel} · ` : ''}${session.currentCheckpoint.midis
-                    .map((m) => formatMidiSimple(m).label)
-                    .join(', ')}`
-                : 'Press Start to guide falling notes onto your keys.'}
+              : session.isPlaying && session.countInRemaining > 0
+                ? `Get ready — count-in beat ${session.countInRemaining}…`
+                : session.currentCheckpoint
+                  ? `Next: ${session.currentCheckpoint.chordLabel ? `${session.currentCheckpoint.chordLabel} · ` : ''}${session.currentCheckpoint.midis
+                      .map((m) => formatMidiSimple(m).label)
+                      .join(', ')}`
+                  : 'Press Start to guide falling notes onto your keys.'}
           </span>
         </div>
       </aside>
@@ -609,6 +750,7 @@ interface FallingNotesRollProps {
   visualMode: SongVisualMode;
   handFilter: HandFilter;
   smartFitEnabled: boolean;
+  showHarmony: boolean;
   tempoScale: number;
   loopEnabled: boolean;
   loopStartBeat: number;
@@ -630,6 +772,8 @@ interface FallingNotesRollProps {
     totalCheckpoints: number;
     finished: boolean;
     currentCheckpoint: SongCheckpoint | null;
+    flowScore?: FlowScoreSummary | null;
+    countInRemaining?: number;
   }) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
   onFinished: () => void;
@@ -644,6 +788,7 @@ export function FallingNotesRoll({
   visualMode,
   handFilter,
   smartFitEnabled,
+  showHarmony,
   tempoScale,
   loopEnabled,
   loopStartBeat,
@@ -671,6 +816,14 @@ export function FallingNotesRoll({
 
   const layout = useMemo(() => computeKeyboardLayout(startMidi, layoutMode), [startMidi, layoutMode]);
   const beatsPerBar = getSongBeatsPerBar(song);
+  const sheetBarChords = useMemo<SheetBarChord[] | undefined>(() => {
+    if (!showHarmony) return undefined;
+    return analyzeSongHarmony(song).bars.map((b) => ({
+      startBeat: b.startBeat,
+      symbol: b.symbol,
+      roman: b.roman,
+    }));
+  }, [showHarmony, song]);
   const { filteredNotes, foldedCount } = useMemo(() => {
     const base = filterSongNotes(song, handFilter);
     if (!smartFitEnabled) return { filteredNotes: base, foldedCount: 0 };
@@ -699,6 +852,9 @@ export function FallingNotesRoll({
   const wrongPressCountRef = useRef(0);
   const attemptMissedBarsRef = useRef<Record<number, number>>({});
   const lastPressSeqRef = useRef(0);
+  const flowJudgedRef = useRef<Map<number, FlowHitRating>>(new Map());
+  const flowScoreRef = useRef<FlowScoreSummary>(createEmptyFlowScore(0));
+  const lastCountInBeatRef = useRef<number | null>(null);
   const playingSoundSetRef = useRef<Set<SongNoteEvent>>(new Set());
   const activeNotesRef = useRef(activeNotes);
   const practiceNotesRef = useRef(practiceNotes);
@@ -761,24 +917,31 @@ export function FallingNotesRoll({
   // Reset state whenever song / handFilter / mode / restartToken / loop bounds change
   useEffect(() => {
     stopAllListenVoices();
-    const initialBeat = loopEnabled ? loopStartBeat : 0;
+    const startAt = loopEnabled ? loopStartBeat : 0;
+    const initialBeat = mode === 'flow' ? startAt - beatsPerBar : startAt;
     beatRef.current = initialBeat;
-    setSheetBeat(initialBeat);
+    setSheetBeat(startAt);
     checkpointIdxRef.current = 0;
     matchedCountRef.current = 0;
     wrongPressCountRef.current = 0;
     attemptMissedBarsRef.current = {};
+    flowJudgedRef.current.clear();
+    const emptyFlow = createEmptyFlowScore(activeCheckpoints.length);
+    flowScoreRef.current = emptyFlow;
+    lastCountInBeatRef.current = null;
     finishedRef.current = false;
     loopCooldownUntilRef.current = 0;
     onProgressRef.current({
-      currentBeat: initialBeat,
+      currentBeat: startAt,
       matchedCount: 0,
       totalCheckpoints: activeCheckpoints.length,
       finished: false,
       currentCheckpoint: activeCheckpoints[0] ?? null,
+      flowScore: mode === 'flow' ? emptyFlow : null,
+      countInRemaining: mode === 'flow' ? beatsPerBar : 0,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song.id, handFilter, mode, restartToken, loopEnabled, loopStartBeat, loopEndBeat, activeCheckpoints.length]);
+  }, [song.id, song.keyLabel, handFilter, mode, restartToken, loopEnabled, loopStartBeat, loopEndBeat, activeCheckpoints.length]);
 
   // Pause RAF when scrolled off-screen using contentvisibilityautostatechange + IO fallback
   useEffect(() => {
@@ -973,6 +1136,19 @@ export function FallingNotesRoll({
       ctx.lineTo(cw, strikeY);
       ctx.stroke();
 
+      // Count-in overlay in Flow Mode (only while actively playing count-in)
+      const startAnchor = loopEnabledRef.current ? loopStartBeatRef.current : 0;
+      if (isPlayingRef.current && modeRef.current === 'flow' && nowBeat < startAnchor) {
+        const rem = Math.max(1, Math.ceil(startAnchor - nowBeat));
+        ctx.fillStyle = 'rgba(23, 19, 16, 0.56)';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.fillStyle = rhColor;
+        ctx.font = 'bold 34px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Count-in: ${rem}`, cw / 2, ch / 2);
+      }
+
       ctx.restore();
     };
 
@@ -1043,6 +1219,123 @@ export function FallingNotesRoll({
               finished: false,
               currentCheckpoint: nextCp,
             });
+          }
+        } else if (modeRef.current === 'flow') {
+          // Flow Mode: 1-bar metronome count-in then continuous tempo-locked scrolling + timing grading
+          const startAnchor = loopEnabledRef.current ? loopStartBeatRef.current : 0;
+          beatRef.current += dtSec * beatsPerSec;
+          const nowBeat = beatRef.current;
+
+          if (nowBeat < startAnchor) {
+            const countBeatIdx = Math.floor(nowBeat - (startAnchor - beatsPerBar));
+            if (countBeatIdx >= 0 && countBeatIdx !== lastCountInBeatRef.current) {
+              lastCountInBeatRef.current = countBeatIdx;
+              pianoEngine.playMetronomeClick(countBeatIdx === 0);
+              onProgressRef.current({
+                currentBeat: startAnchor,
+                matchedCount: matchedCountRef.current,
+                totalCheckpoints: activeCheckpoints.length,
+                finished: false,
+                currentCheckpoint: activeCheckpoints[0] ?? null,
+                flowScore: { ...flowScoreRef.current },
+                countInRemaining: Math.max(1, beatsPerBar - countBeatIdx),
+              });
+            }
+          } else {
+            let flowDirty = false;
+            if (lastCountInBeatRef.current !== -1) {
+              lastCountInBeatRef.current = -1;
+              flowDirty = true;
+            }
+
+            // Check live hits within ±0.48 beats & mark expired checkpoints missed
+            for (let idx = 0; idx < activeCheckpoints.length; idx++) {
+              if (flowJudgedRef.current.has(idx)) continue;
+              const cp = activeCheckpoints[idx];
+              const diffBeats = nowBeat - cp.beat;
+              if (Math.abs(diffBeats) <= 0.48) {
+                if (checkSongCheckpoint(cp, practiceNotesRef.current, false)) {
+                  onConsumeRolledRef.current?.();
+                  const deltaMs = (diffBeats / beatsPerSec) * 1000;
+                  const judged = evaluateFlowTiming(deltaMs);
+                  flowJudgedRef.current.set(idx, judged.rating);
+                  matchedCountRef.current += 1;
+                  const fs = flowScoreRef.current;
+                  if (judged.rating === 'perfect') fs.perfect += 1;
+                  else if (judged.rating === 'good') fs.good += 1;
+                  else fs.offTiming += 1;
+                  fs.lastRating = judged.rating;
+                  fs.lastLabel = judged.label;
+                  fs.accuracyPct = computeFlowAccuracy(fs);
+                  flowDirty = true;
+                }
+              } else if (diffBeats > 0.5) {
+                flowJudgedRef.current.set(idx, 'missed');
+                const fs = flowScoreRef.current;
+                fs.missed += 1;
+                fs.lastRating = 'missed';
+                fs.lastLabel = 'Missed';
+                fs.accuracyPct = computeFlowAccuracy(fs);
+                const bar = Math.min(getSongTotalBars(song), Math.floor(cp.beat / beatsPerBar) + 1);
+                attemptMissedBarsRef.current[bar] = (attemptMissedBarsRef.current[bar] ?? 0) + 1;
+                flowDirty = true;
+              }
+            }
+
+            const endTargetBeat = loopEnabledRef.current ? loopEndBeatRef.current : song.totalBeats;
+            if (nowBeat >= endTargetBeat) {
+              if (loopEnabledRef.current) {
+                beatRef.current = startAnchor;
+                flowJudgedRef.current.clear();
+                matchedCountRef.current = 0;
+                const resetFlow = createEmptyFlowScore(activeCheckpoints.length);
+                flowScoreRef.current = resetFlow;
+                onLoopPassRef.current?.();
+                onProgressRef.current({
+                  currentBeat: startAnchor,
+                  matchedCount: 0,
+                  totalCheckpoints: activeCheckpoints.length,
+                  finished: false,
+                  currentCheckpoint: activeCheckpoints[0] ?? null,
+                  flowScore: { ...resetFlow },
+                  countInRemaining: 0,
+                });
+              } else {
+                finishedRef.current = true;
+                const finalFlow = { ...flowScoreRef.current };
+                onMasteryRef.current?.({
+                  songId: song.id,
+                  accuracyPct: finalFlow.accuracyPct,
+                  tempoPct: Math.round(tempoScaleRef.current * 100),
+                  missedBars: { ...attemptMissedBarsRef.current },
+                });
+                onProgressRef.current({
+                  currentBeat: song.totalBeats,
+                  matchedCount: matchedCountRef.current,
+                  totalCheckpoints: activeCheckpoints.length,
+                  finished: true,
+                  currentCheckpoint: null,
+                  flowScore: finalFlow,
+                  countInRemaining: 0,
+                });
+                onFinishedRef.current();
+                onAnnounceRef.current(
+                  `Finished ${song.title} in Flow Mode (${finalFlow.accuracyPct}% accuracy)!`,
+                );
+              }
+            } else if (flowDirty || Math.abs(nowBeat - lastReportedBeat) > 0.25) {
+              lastReportedBeat = nowBeat;
+              const nextCp = activeCheckpoints.find((_, idx) => !flowJudgedRef.current.has(idx)) ?? null;
+              onProgressRef.current({
+                currentBeat: nowBeat,
+                matchedCount: matchedCountRef.current,
+                totalCheckpoints: activeCheckpoints.length,
+                finished: false,
+                currentCheckpoint: nextCp,
+                flowScore: { ...flowScoreRef.current },
+                countInRemaining: 0,
+              });
+            }
           }
         } else {
           // Wait-for-Me mode: advance gently up to next checkpoint beat, then wait for user keys
@@ -1145,12 +1438,17 @@ export function FallingNotesRoll({
         }
       }
 
-      if (visualModeRef.current !== 'roll' && Math.abs(beatRef.current - lastSheetBeat) > 0.08) {
-        lastSheetBeat = beatRef.current;
-        setSheetBeat(beatRef.current);
+      if (visualModeRef.current !== 'roll' && Math.abs(Math.max(0, beatRef.current) - lastSheetBeat) > 0.08) {
+        lastSheetBeat = Math.max(0, beatRef.current);
+        setSheetBeat(lastSheetBeat);
       }
       if (visualModeRef.current !== 'staff') {
-        draw(beatRef.current);
+        const startAnchor = loopEnabledRef.current ? loopStartBeatRef.current : 0;
+        const drawBeat =
+          !isPlayingRef.current && modeRef.current === 'flow' && beatRef.current < startAnchor
+            ? startAnchor
+            : beatRef.current;
+        draw(drawBeat);
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -1171,6 +1469,8 @@ export function FallingNotesRoll({
         <SongSheetView
           songTitle={song.title}
           notes={filteredNotes}
+          pedalEvents={song.pedalEvents}
+          barChords={sheetBarChords}
           currentBeat={sheetBeat}
           beatsPerBar={beatsPerBar}
           totalBeats={song.totalBeats}
