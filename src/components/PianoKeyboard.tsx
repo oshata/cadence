@@ -25,6 +25,7 @@ interface PianoKeyboardProps {
   typingBaseMidi: number;
   typingEnabled: boolean;
   simpleMode?: boolean;
+  showShortcutHints?: boolean;
   visualizerSlot?: ReactNode;
   topSlot?: ReactNode;
   onNoteOn: (midi: number, source: 'pointer') => void;
@@ -41,11 +42,13 @@ export function PianoKeyboard({
   typingBaseMidi,
   typingEnabled,
   simpleMode = false,
+  showShortcutHints = true,
   visualizerSlot,
   topSlot,
   onNoteOn,
   onNoteOff,
 }: PianoKeyboardProps) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const pointerDownRef = useRef(false);
   const pointerHeldRef = useRef<Set<number>>(new Set());
   const onNoteOffRef = useRef(onNoteOff);
@@ -55,6 +58,17 @@ export function PianoKeyboard({
     () => computeKeyboardLayout(startMidi, layoutMode),
     [startMidi, layoutMode],
   );
+
+  // On narrow viewports where the keyboard scrolls horizontally, center Middle C (MIDI 60) cleanly
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 4) return;
+    const middleC = scroller.querySelector<HTMLElement>('[data-midi="60"]');
+    if (!middleC) return;
+    const targetLeft =
+      middleC.offsetLeft - scroller.clientWidth / 2 + middleC.offsetWidth / 2;
+    scroller.scrollLeft = Math.max(0, Math.min(targetLeft, scroller.scrollWidth - scroller.clientWidth));
+  }, [layoutMode, simpleMode]);
 
   useEffect(() => {
     const releasePointerNotes = () => {
@@ -92,7 +106,7 @@ export function PianoKeyboard({
     const keyHint = typingEnabled ? getKeyLabelForMidi(k.midi, typingBaseMidi) : undefined;
     const displayNote =
       hl?.noteLabel ??
-      (k.isBlack
+      (simpleMode || k.isBlack
         ? formatMidiSimple(k.midi, 'sharp').name
         : formatMidiSimple(k.midi, 'sharp').label);
 
@@ -144,7 +158,7 @@ export function PianoKeyboard({
       primaryLabel = hl?.intervalLabel ?? (k.midi % 12 === 0 ? displayNote : undefined);
     }
 
-    const showSecondaryHint = labelMode === 'notes' && keyHint;
+    const showSecondaryHint = labelMode === 'notes' && keyHint && showShortcutHints;
     const isMiddleC = simpleMode && k.midi === 60 && !hl;
 
     return (
@@ -256,7 +270,7 @@ export function PianoKeyboard({
         </div>
       </div>
       {visualizerSlot}
-      <div className="piano-scroller">
+      <div className="piano-scroller" ref={scrollerRef}>
         <div className="piano-stage-track" style={trackStyle}>
           {topSlot}
           <div className="piano-keys" style={containerStyle}>

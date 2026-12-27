@@ -170,6 +170,7 @@ export function App() {
 
   const [sustainDown, setSustainDown] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [usedTypingKeys, setUsedTypingKeys] = useState(false);
 
   // Chord Explorer state
   const [chordRootPc, setChordRootPc] = useState(0);
@@ -454,6 +455,9 @@ export function App() {
     (midi: number, source: NoteSource, velocity = 0.78) => {
       if (source === 'midi' && autoOctaveFollowRef.current) {
         setStartMidi((curr) => computeAutoOctaveStart(curr, midi, layoutModeRef.current));
+      }
+      if (source === 'computer') {
+        setUsedTypingKeys(true);
       }
       if (source !== 'playback') {
         pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
@@ -928,6 +932,7 @@ export function App() {
     handleStopSound();
     setActiveTab(targetTab.id);
     tabRefs.current[nextIdx]?.focus();
+    tabRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
   const handleSetUiMode = useCallback(
@@ -1280,7 +1285,11 @@ export function App() {
         )}
         {/* Accessible Mode Tablist */}
         {!focusMode && (
-          <div className="mode-tablist" role="tablist" aria-label="Learning studios">
+          <div
+            className={`mode-tablist ${isSimpleMode ? 'is-simple-tabs' : ''}`}
+            role="tablist"
+            aria-label="Learning studios"
+          >
             {visibleTabs.map((tab, idx) => {
               const selected = activeTab === tab.id;
               return (
@@ -1296,7 +1305,10 @@ export function App() {
                   aria-selected={selected}
                   aria-controls={`panel-${tab.id}`}
                   tabIndex={selected ? 0 : -1}
-                  onClick={() => switchTab(tab.id)}
+                  onClick={(e) => {
+                    switchTab(tab.id);
+                    e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  }}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                   {tab.label}
@@ -1325,7 +1337,6 @@ export function App() {
               onGoToEasyChords={() => switchTab('chords')}
               onGoToLessons={() => switchTab('lessons')}
               onOpenConnectMidi={openSettings}
-              onSwitchToFullStudio={() => handleSetUiMode('studio')}
               onAnnounce={announce}
             />
           )}
@@ -1639,6 +1650,8 @@ export function App() {
                 setActiveTab('songs');
               }}
               onAnnounce={announce}
+              simpleMode={isSimpleMode}
+              onSwitchToFullStudio={() => handleSetUiMode('studio')}
             />
           )}
 
@@ -1755,16 +1768,19 @@ export function App() {
             typingBaseMidi={typingBaseMidi}
             typingEnabled={progress.typingEnabled}
             simpleMode={isSimpleMode}
+            showShortcutHints={!isSimpleMode || usedTypingKeys}
             visualizerSlot={
               <>
-                <VaporwaveVisualizer
-                  activeNotes={activeNotes}
-                  grooveActive={groovePlaying}
-                  visible={progress.visualizerEnabled}
-                  onToggleVisible={() =>
-                    updatePreference('visualizerEnabled', !progress.visualizerEnabled)
-                  }
-                />
+                {(!isSimpleMode || groovePlaying) && (
+                  <VaporwaveVisualizer
+                    activeNotes={activeNotes}
+                    grooveActive={groovePlaying}
+                    visible={progress.visualizerEnabled}
+                    onToggleVisible={() =>
+                      updatePreference('visualizerEnabled', !progress.visualizerEnabled)
+                    }
+                  />
+                )}
                 <ChordPadStrip
                   visible={progress.chordPadsEnabled}
                   onTriggerPadOn={(midis) => {
@@ -1819,24 +1835,32 @@ export function App() {
 
       {!focusMode && (
         <footer className="app-footer">
-          <div className="footer-shortcuts">
-            <span>
-              Play keys: <kbd>A</kbd>–<kbd>&apos;</kbd> white · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd>{' '}
-              <kbd>Y</kbd> <kbd>U</kbd> black
-            </span>
-            <span>
-              Octave: <kbd>Z</kbd>/<kbd>X</kbd>
-            </span>
-            <span>
-              Sustain: <kbd>Space</kbd>
-            </span>
-          </div>
+          {isSimpleMode ? (
+            <span>Click or tap any key, or plug in your M-VAVE FM-1 keyboard</span>
+          ) : (
+            <div className="footer-shortcuts">
+              <span>
+                Play keys: <kbd>A</kbd>–<kbd>&apos;</kbd> white · <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd>{' '}
+                <kbd>Y</kbd> <kbd>U</kbd> black
+              </span>
+              <span>
+                Octave: <kbd>Z</kbd>/<kbd>X</kbd>
+              </span>
+              <span>
+                Sustain: <kbd>Space</kbd>
+              </span>
+            </div>
+          )}
           <span>Works offline · USB &amp; Bluetooth BLE-MIDI ready</span>
         </footer>
       )}
 
       <SettingsDialog
         dialogRef={settingsDialogRef}
+        simpleMode={isSimpleMode}
+        anyMidiConnected={midi.anyInputConnected}
+        activeNotes={activeNotes}
+        onSwitchToFullStudio={() => handleSetUiMode('studio')}
         themePreference={themePreference}
         systemScheme={systemScheme}
         themeStyle={themeStyle}

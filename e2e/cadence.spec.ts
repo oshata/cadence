@@ -50,6 +50,21 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-songs.png`, fullPage: true });
 
+    // Simple Mode: Step-by-Step beginner lessons view
+    await page.getByRole('tab', { name: 'Step-by-Step' }).click();
+    await expect(page.getByRole('button', { name: /Beginner Path/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: '▶ Hear Example' })).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-lessons.png`, fullPage: true });
+
+    // Simple Mode: Connect Keyboard & Settings modal
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Connect Keyboard & Settings' })).toBeVisible();
+    await expect(page.getByText('1. Connect Your Keyboard (M-VAVE FM-1 or Any MIDI)')).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-settings.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+
     // Switch to Full Studio via header toggle -> all 7 tabs & pro tools appear with zero regression
     await page.getByRole('button', { name: 'Full Studio', exact: true }).click();
     await expect(page.getByRole('tab')).toHaveCount(7);
@@ -300,6 +315,30 @@ test.describe('Cadence E2E & Visual QA', () => {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(overflow).toBe(true);
+
+    // All 4 Simple Mode tabs fit cleanly inside the 390px viewport with zero horizontal cutoff
+    const allTabsFit = await page.evaluate(() => {
+      const list = document.querySelector('.mode-tablist');
+      if (!list) return false;
+      const listRect = list.getBoundingClientRect();
+      return Array.from(list.querySelectorAll('[role="tab"]')).every((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left >= listRect.left - 1 && r.right <= listRect.right + 1;
+      });
+    });
+    expect(allTabsFit).toBe(true);
+
+    // Middle C (MIDI 60) is auto-centered inside the piano scroller on mobile
+    const middleCVisible = await page.evaluate(() => {
+      const scroller = document.querySelector('.piano-scroller');
+      const key = document.querySelector('[data-midi="60"]');
+      if (!scroller || !key) return false;
+      const sr = scroller.getBoundingClientRect();
+      const kr = key.getBoundingClientRect();
+      return kr.left >= sr.left - 2 && kr.right <= sr.right + 2;
+    });
+    expect(middleCVisible).toBe(true);
+
     await page.screenshot({ path: `${QA_DIR}/mobile-simple.png`, fullPage: true });
   });
 });

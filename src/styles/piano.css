@@ -112,7 +112,7 @@
     position: relative;
     display: flex;
     inline-size: 100%;
-    block-size: clamp(168px, 24dvh, 224px);
+    block-size: clamp(162px, 23dvh, 212px);
     user-select: none;
     touch-action: pan-x;
   }
@@ -126,64 +126,74 @@
     flex-direction: column;
     justify-content: flex-end;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.24rem;
     padding-block-end: 0.55rem;
     padding-inline: 1px;
-    background: linear-gradient(180deg, #ede9e0 0%, #ffffff 10%, #fdfcf8 88%, #e4dfd4 100%);
-    color: #241e19;
-    border: 1px solid #8c8274;
+    background: linear-gradient(180deg, #e7e2da 0%, #fcfbf9 7%, #ffffff 74%, #eae5dc 100%);
+    color: #26201c;
+    border: 1px solid #9e9588;
     border-block-start: 0;
-    border-radius: 0 0 7px 7px;
-    box-shadow: inset 0 -4px 0 #cfc7b8;
+    border-radius: 0 0 8px 8px;
+    box-shadow:
+      inset 0 -5px 0 #d5cec2,
+      inset 0 1px 2px rgba(255, 255, 255, 0.85);
     z-index: 1;
     transition: background-color 80ms ease, box-shadow 80ms ease;
 
     @media (prefers-reduced-motion: no-preference) {
-      transition: transform 60ms ease, background-color 80ms ease, box-shadow 80ms ease;
+      transition: transform 65ms ease, background-color 80ms ease, box-shadow 80ms ease;
     }
 
     &:hover:not(.is-pressed) {
-      background: linear-gradient(180deg, #e7e1d5 0%, #faf6ee 10%, #f4efe4 88%, #ded6c7 100%);
+      background: linear-gradient(180deg, #e2dcd2 0%, #f8f5ef 8%, #f5f0e7 78%, #e0d9cc 100%);
     }
 
     &.is-role-root {
-      background: linear-gradient(180deg, #ffe2f8 0%, #ffcef3 62%, #ff9be5 100%);
-      box-shadow: inset 0 -5px 0 #b81d8a, 0 0 12px rgba(255, 95, 210, 0.35);
+      background: linear-gradient(180deg, #ffe7f9 0%, #ffd2f4 56%, #ff9be5 100%);
+      box-shadow:
+        inset 0 -6px 0 #b81d8a,
+        0 4px 16px rgba(255, 95, 210, 0.42);
     }
 
     &.is-role-chord,
     &.is-role-scale {
-      background: linear-gradient(180deg, #dcfaff 0%, #c6f6ff 62%, #8aeef9 100%);
-      box-shadow: inset 0 -5px 0 #0a6e82, 0 0 12px rgba(50, 232, 240, 0.32);
+      background: linear-gradient(180deg, #e0fbff 0%, #c4f6ff 56%, #86edf9 100%);
+      box-shadow:
+        inset 0 -6px 0 #0a6e82,
+        0 4px 16px rgba(50, 232, 240, 0.36);
     }
 
     &.is-role-bass {
-      background: linear-gradient(180deg, #ece2ff 0%, #dfd0ff 62%, #c3a6ff 100%);
-      box-shadow: inset 0 -5px 0 #6d28d9;
+      background: linear-gradient(180deg, #eee5ff 0%, #dfd0ff 56%, #c3a6ff 100%);
+      box-shadow: inset 0 -6px 0 #6d28d9;
     }
 
     &.is-role-wrong {
-      background: linear-gradient(180deg, #ffdce6 0%, #ffc4d4 70%, #ff9ab5 100%);
-      box-shadow: inset 0 -5px 0 #b81d43;
+      background: linear-gradient(180deg, #ffdce6 0%, #ffc4d4 65%, #ff9ab5 100%);
+      box-shadow: inset 0 -6px 0 #b81d43;
     }
 
     &.is-pressed {
       background: linear-gradient(180deg, #e5dcfa 0%, #f1ecff 92%, #d8ccf5 100%);
-      box-shadow: inset 0 2px 5px color-mix(in oklab, black 22%, transparent);
+      box-shadow: inset 0 3px 7px color-mix(in oklab, black 24%, transparent);
 
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateY(2px);
+        transform: translateY(2.5px);
       }
     }
 
     &.is-pressed.is-highlighted {
-      background: linear-gradient(180deg, #c0fce4 0%, #8ffad0 70%, #4df7b4 100%);
-      box-shadow: inset 0 -4px 0 #0f704e, 0 0 16px rgba(77, 247, 180, 0.55);
+      background: linear-gradient(180deg, #c0fce4 0%, #8ffad0 68%, #4df7b4 100%);
+      box-shadow:
+        inset 0 -4px 0 #0f704e,
+        0 4px 18px rgba(77, 247, 180, 0.6);
     }
 
     &.is-pressed:not(.is-highlighted) {
-      background: linear-gradient(180deg, #ffd4f4 0%, #ffafea 70%, #ff79dc 100%);
-      box-shadow: inset 0 -4px 0 #b81d8a, 0 0 16px rgba(255, 95, 210, 0.5);
+      background: linear-gradient(180deg, #ffd4f4 0%, #ffafea 68%, #ff79dc 100%);
+      box-shadow:
+        inset 0 -4px 0 #b81d8a,
+        0 4px 18px rgba(255, 95, 210, 0.52);
     }
 
     &:focus-visible {
@@ -331,7 +341,7 @@
   }
 
   .key-label {
-    font-size: 0.68rem;
+    font-size: 0.74rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.01em;
@@ -339,7 +349,7 @@
   }
 
   .piano-key-black .key-label {
-    font-size: 0.61rem;
+    font-size: 0.62rem;
   }
 
   .key-hint {

@@ -90,7 +90,6 @@ interface BeginnerHomeProps {
   onGoToEasyChords: () => void;
   onGoToLessons: () => void;
   onOpenConnectMidi: () => void;
-  onSwitchToFullStudio: () => void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -104,7 +103,6 @@ export function BeginnerHome({
   onGoToEasyChords,
   onGoToLessons,
   onOpenConnectMidi,
-  onSwitchToFullStudio,
   onAnnounce,
 }: BeginnerHomeProps) {
   const [stepIdx, setStepIdx] = useState(0);
@@ -286,24 +284,28 @@ export function BeginnerHome({
         )}
       </section>
 
-      {/* 3 Simple Visual Next-Step Cards */}
+      {/* 3 Compact Visual Next-Step Cards */}
       <div className="beginner-paths-grid">
         <button type="button" className="beginner-path-card" onClick={onGoToSongs}>
-          <span className="beginner-path-icon" aria-hidden="true">🎵</span>
-          <strong>Play Real Songs</strong>
+          <div className="beginner-path-head">
+            <span className="beginner-path-icon" aria-hidden="true">🎵</span>
+            <strong>Play Real Songs</strong>
+          </div>
           <span className="muted">
-            Follow glowing falling notes. The song waits for you on every note so you can never fall behind.
+            Falling notes wait for every key you press.
           </span>
-          <span className="beginner-path-cta">Open Play Songs →</span>
+          <span className="beginner-path-cta">Play Songs →</span>
         </button>
 
         <button type="button" className="beginner-path-card" onClick={onGoToEasyChords}>
-          <span className="beginner-path-icon" aria-hidden="true">✨</span>
-          <strong>Explore Chord Moods</strong>
+          <div className="beginner-path-head">
+            <span className="beginner-path-icon" aria-hidden="true">✨</span>
+            <strong>Explore Chord Moods</strong>
+          </div>
           <span className="muted">
-            Try Happy, Sad, Dreamy, and Heroic chords without confusing music theory terms.
+            Happy, Sad, Dreamy &amp; Heroic — zero jargon.
           </span>
-          <span className="beginner-path-cta">Open Easy Chords →</span>
+          <span className="beginner-path-cta">Easy Chords →</span>
         </button>
 
         <button
@@ -311,30 +313,18 @@ export function BeginnerHome({
           className="beginner-path-card"
           onClick={anyMidiConnected ? onGoToLessons : onOpenConnectMidi}
         >
-          <span className="beginner-path-icon" aria-hidden="true">🎹</span>
-          <strong>{anyMidiConnected ? 'Step-by-Step Lessons' : 'Connect Your Keyboard'}</strong>
+          <div className="beginner-path-head">
+            <span className="beginner-path-icon" aria-hidden="true">🎹</span>
+            <strong>{anyMidiConnected ? 'Step-by-Step Lessons' : 'Connect Keyboard'}</strong>
+          </div>
           <span className="muted">
             {anyMidiConnected
-              ? 'Your MIDI keyboard is connected! Follow guided bite-sized lessons at your own pace.'
-              : 'Plug in your M-VAVE FM-1 via USB-C or pair over Bluetooth so real keys light up here.'}
+              ? 'MIDI connected! Follow guided bite-sized steps.'
+              : 'Plug in M-VAVE FM-1 via USB-C or Bluetooth.'}
           </span>
           <span className="beginner-path-cta">
-            {anyMidiConnected ? 'Start Lessons →' : 'Connect FM-1 / MIDI →'}
+            {anyMidiConnected ? 'Start Lessons →' : 'Connect MIDI →'}
           </span>
-        </button>
-      </div>
-
-      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-        <span className="muted" style={{ fontSize: '0.82rem' }}>
-          No piano plugged in? Click/tap the keys below, or press <kbd>A</kbd> <kbd>S</kbd>{' '}
-          <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> on your computer keyboard.
-        </span>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={onSwitchToFullStudio}
-        >
-          Unlock Full Studio (All 7 Tabs &amp; Pro Tools) →
         </button>
       </div>
     </div>

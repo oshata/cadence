@@ -38,6 +38,8 @@ interface LessonsAndScalesProps {
   trickySongPrompt?: { songId: string; title: string; startBar: number; endBar: number } | null;
   onJumpToTrickySong?: (songId: string, startBar: number, endBar: number) => void;
   onAnnounce: (msg: string) => void;
+  simpleMode?: boolean;
+  onSwitchToFullStudio?: () => void;
 }
 
 export function LessonsAndScales({
@@ -59,9 +61,12 @@ export function LessonsAndScales({
   trickySongPrompt,
   onJumpToTrickySong,
   onAnnounce,
+  simpleMode = false,
+  onSwitchToFullStudio,
 }: LessonsAndScalesProps) {
   const [subView, setSubView] = useState<LearnSubView>('lessons');
   const [trackFilter, setTrackFilter] = useState<'all' | LessonTrack>('all');
+  const [simpleShowAllLessons, setSimpleShowAllLessons] = useState(false);
   const [lessonId, setLessonId] = useState(LESSONS[0].id);
   const [stepIndex, setStepIndex] = useState(0);
   const [seqIndex, setSeqIndex] = useState(0);
@@ -199,8 +204,185 @@ export function LessonsAndScales({
     }
   };
 
+  useEffect(() => {
+    if (simpleMode && subView !== 'lessons') {
+      setSubView('lessons');
+    }
+  }, [simpleMode, subView]);
+
   const completedCount = LESSONS.filter((l) => completedLessonIds.includes(l.id)).length;
   const pct = Math.round((completedCount / LESSONS.length) * 100);
+
+  if (simpleMode) {
+    const beginnerLessons = LESSONS.filter((l) => l.level === 'Beginner');
+    const simpleLessons = simpleShowAllLessons ? LESSONS : beginnerLessons;
+    const beginnerDone = beginnerLessons.filter((l) => completedLessonIds.includes(l.id)).length;
+    const beginnerPct = Math.round((beginnerDone / Math.max(1, beginnerLessons.length)) * 100);
+
+    return (
+      <div className="section-stack">
+        <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+          <div className="sub-switcher" role="group" aria-label="Lesson path">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={!simpleShowAllLessons}
+              onClick={() => setSimpleShowAllLessons(false)}
+            >
+              Beginner Path ({beginnerDone}/{beginnerLessons.length})
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={simpleShowAllLessons}
+              onClick={() => setSimpleShowAllLessons(true)}
+            >
+              All Lessons ({completedCount}/{LESSONS.length})
+            </button>
+          </div>
+          <div style={{ minInlineSize: '180px', flex: '0 1 240px' }}>
+            <div className="muted" style={{ fontSize: '0.76rem', marginBlockEnd: '0.2rem' }}>
+              {simpleShowAllLessons
+                ? `${completedCount} of ${LESSONS.length} lessons complete (${pct}%)`
+                : `${beginnerDone} of ${beginnerLessons.length} starter lessons complete (${beginnerPct}%)`}
+            </div>
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-valuenow={simpleShowAllLessons ? pct : beginnerPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Lesson progress"
+            >
+              <div
+                className="progress-fill"
+                style={{ inlineSize: `${simpleShowAllLessons ? pct : beginnerPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="explorer-grid">
+          <div className="lesson-list lesson-list-scroll" role="group" aria-label="Step-by-step lessons">
+            {simpleLessons.map((lesson, idx) => {
+              const done = completedLessonIds.includes(lesson.id);
+              return (
+                <button
+                  key={lesson.id}
+                  type="button"
+                  className="lesson-item"
+                  aria-pressed={lesson.id === lessonId}
+                  onClick={() => selectLesson(lesson.id)}
+                >
+                  <div>
+                    <div className="preset-name">
+                      {idx + 1}. {lesson.title}
+                    </div>
+                    <div className="muted" style={{ fontSize: '0.78rem' }}>
+                      {lesson.subtitle}
+                    </div>
+                  </div>
+                  <span className={`lesson-status-badge ${done ? 'is-complete' : ''}`}>
+                    {done ? '✓ Done' : `${lesson.steps.length} steps`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <aside className="info-card" aria-label="Current lesson step">
+            <div>
+              <span className="note-pill is-root" style={{ marginBlockEnd: '0.4rem' }}>
+                Step {stepIndex + 1} of {currentLesson.steps.length}
+              </span>
+              <h2 className="chord-title-lg" style={{ fontSize: '1.45rem' }}>
+                {currentStep.prompt}
+              </h2>
+            </div>
+
+            <p style={{ lineHeight: 1.5 }}>{currentStep.instruction}</p>
+
+            <div className="why-box">
+              <span className="field-label">Helpful Tip</span>
+              <p style={{ fontSize: '0.88rem' }}>{currentStep.tip}</p>
+            </div>
+
+            {currentStep.matchMode === 'sequence' && (
+              <div className="note-pills">
+                {currentStep.targetMidis.map((midi, i) => (
+                  <span
+                    key={`${midi}-${i}`}
+                    className={`note-pill ${i < seqIndex ? 'is-chord' : i === seqIndex ? 'is-root' : ''}`}
+                  >
+                    {i < seqIndex ? '✓ ' : ''}
+                    {formatMidiSimple(midi).name}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {stepCompletedBanner && (
+              <div className="feedback-banner is-success" role="status">
+                <span aria-hidden="true">✓</span>
+                <span>{stepCompletedBanner}</span>
+              </div>
+            )}
+
+            <div className="controls-row">
+              <button type="button" className="btn btn-primary" onClick={hearStepExample}>
+                ▶ Hear Example
+              </button>
+              {stepIndex > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    clearAdvanceTimer();
+                    advancingRef.current = false;
+                    setStepCompletedBanner(null);
+                    setStepIndex((i) => Math.max(0, i - 1));
+                    setSeqIndex(0);
+                  }}
+                >
+                  ← Back
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  clearAdvanceTimer();
+                  advancingRef.current = false;
+                  setStepCompletedBanner(null);
+                  if (stepIndex < currentLesson.steps.length - 1) {
+                    setStepIndex((i) => i + 1);
+                    setSeqIndex(0);
+                  } else {
+                    const idx = simpleLessons.findIndex((l) => l.id === currentLesson.id);
+                    const next = simpleLessons[(idx + 1) % simpleLessons.length];
+                    if (next) selectLesson(next.id);
+                  }
+                }}
+              >
+                Skip Step →
+              </button>
+            </div>
+          </aside>
+        </div>
+
+        {onSwitchToFullStudio && (
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <span className="muted" style={{ fontSize: '0.8rem' }}>
+              Want Scale Explorer, Hand Independence drills, or Spaced-Repetition Flashcards?
+            </span>
+            <button type="button" className="btn btn-sm" onClick={onSwitchToFullStudio}>
+              Switch to Full Studio →
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="section-stack">

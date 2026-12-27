@@ -12,10 +12,15 @@ import { KEYBOARD_BINDINGS } from '../hooks/useKeyboardInput';
 import type { PracticeAchievement } from '../music/achievements';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
 import { QUICK_PROFILES, type QuickProfileId } from '../music/quickProfiles';
+import { formatMidiSimple } from '../music/theory';
 import { useOfflineStatus } from '../swRegister';
 
 interface SettingsDialogProps {
   dialogRef: RefObject<HTMLDialogElement | null>;
+  simpleMode?: boolean;
+  anyMidiConnected?: boolean;
+  activeNotes?: ReadonlySet<number>;
+  onSwitchToFullStudio?: () => void;
   themePreference: ThemePreference;
   systemScheme: ResolvedScheme;
   themeStyle: ThemeStyle;
@@ -66,6 +71,10 @@ interface SettingsDialogProps {
 
 export function SettingsDialog({
   dialogRef,
+  simpleMode = false,
+  anyMidiConnected = false,
+  activeNotes,
+  onSwitchToFullStudio,
   themePreference,
   systemScheme,
   themeStyle,
@@ -156,6 +165,12 @@ export function SettingsDialog({
     };
   }, [dialogRef]);
 
+  const activeKeyLabels = activeNotes
+    ? Array.from(activeNotes)
+        .sort((a, b) => a - b)
+        .map((m) => formatMidiSimple(m).label)
+    : [];
+
   return (
     <dialog
       ref={dialogRef}
@@ -166,15 +181,266 @@ export function SettingsDialog({
     >
       <div className="dialog-header">
         <h1 id="settings-title" className="dialog-title">
-          Settings &amp; Hardware
+          {simpleMode ? 'Connect Keyboard & Settings' : 'Settings & Hardware'}
         </h1>
         <form method="dialog">
           <button type="submit" value="close" className="btn btn-sm" autoFocus>
-            Close
+            {simpleMode ? 'Done' : 'Close'}
           </button>
         </form>
       </div>
 
+      {simpleMode ? (
+        <div className="dialog-body">
+          {/* 1. Connect Keyboard */}
+          <section className="dialog-section" aria-labelledby="simple-connect-heading">
+            <h2 id="simple-connect-heading" className="field-label">
+              1. Connect Your Keyboard (M-VAVE FM-1 or Any MIDI)
+            </h2>
+            <p className="muted" style={{ fontSize: '0.84rem' }}>
+              Plug in via USB-C or pair wirelessly over Bluetooth — keys you press will light up live
+              on screen.
+            </p>
+            <div className="controls-row">
+              {midiSupported && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onConnectMidi}>
+                  {midiStatus === 'connected' ? '✓ USB MIDI Connected (Refresh)' : 'Connect USB MIDI'}
+                </button>
+              )}
+              {bleSupported &&
+                (bleStatus === 'connected' ? (
+                  <>
+                    <span className="status-pill is-connected">
+                      <span className="badge-dot" aria-hidden="true" />
+                      Paired: {bleDeviceName}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={onDisconnectBle}
+                    >
+                      Disconnect
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={bleStatus === 'connecting'}
+                    onClick={onConnectBle}
+                  >
+                    {bleStatus === 'connecting' ? 'Pairing…' : 'Pair Bluetooth MIDI (FM-1)'}
+                  </button>
+                ))}
+            </div>
+            {!midiSupported && !bleSupported && (
+              <p className="muted" style={{ fontSize: '0.8rem' }}>
+                For USB or Bluetooth MIDI keyboards, open Cadence in Chrome, Edge, or Opera.
+              </p>
+            )}
+            {bleError && (
+              <p className="muted" style={{ fontSize: '0.8rem' }}>
+                {bleError}
+              </p>
+            )}
+            <div
+              className={`feedback-banner ${
+                activeKeyLabels.length > 0 || anyMidiConnected ? 'is-success' : 'is-info'
+              }`}
+            >
+              <span aria-hidden="true">
+                {activeKeyLabels.length > 0 ? '✓' : anyMidiConnected ? '🎹' : '♪'}
+              </span>
+              <span>
+                {activeKeyLabels.length > 0
+                  ? `Hearing ${activeKeyLabels.join(' + ')} — your keyboard works great!`
+                  : anyMidiConnected
+                    ? 'Keyboard connected! Press any key to test.'
+                    : 'No keyboard plugged in yet — you can also click/tap the on-screen keys anytime.'}
+              </span>
+            </div>
+
+            <div className="radio-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-keyboard-layout"
+                  value="37-keys"
+                  checked={keyboardLayout === '37-keys'}
+                  onChange={() => onKeyboardLayoutChange('37-keys')}
+                />
+                <span>37 Keys (Full View)</span>
+              </label>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-keyboard-layout"
+                  value="27-fm1"
+                  checked={keyboardLayout === '27-fm1'}
+                  onChange={() => onKeyboardLayoutChange('27-fm1')}
+                />
+                <span>27 Keys (M-VAVE FM-1)</span>
+              </label>
+            </div>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={synthEnabled}
+                onChange={(e) => onSynthEnabledChange(e.target.checked)}
+              />
+              <span>Play piano sound from this device (uncheck if listening to FM-1 speakers)</span>
+            </label>
+          </section>
+
+          {/* 2. Look & Feel */}
+          <section className="dialog-section" aria-labelledby="simple-look-heading">
+            <h2 id="simple-look-heading" className="field-label">
+              2. Look &amp; Feel
+            </h2>
+            <div className="radio-cards" role="radiogroup" aria-labelledby="simple-look-heading">
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-scheme-pref"
+                  value="system"
+                  checked={themePreference === 'system'}
+                  onChange={() => onThemeChange('system')}
+                />
+                <span>Auto ({systemScheme === 'dark' ? 'Dark' : 'Light'})</span>
+              </label>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-scheme-pref"
+                  value="light"
+                  checked={themePreference === 'light'}
+                  onChange={() => onThemeChange('light')}
+                />
+                <span>Light</span>
+              </label>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-scheme-pref"
+                  value="dark"
+                  checked={themePreference === 'dark'}
+                  onChange={() => onThemeChange('dark')}
+                />
+                <span>Dark</span>
+              </label>
+            </div>
+            <div className="radio-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-style-pref"
+                  value="vaporwave"
+                  checked={themeStyle === 'vaporwave'}
+                  onChange={() => onThemeStyleChange('vaporwave')}
+                />
+                <span>Vaporwave</span>
+              </label>
+              <label className="radio-card">
+                <input
+                  type="radio"
+                  name="simple-style-pref"
+                  value="studio"
+                  checked={themeStyle === 'studio'}
+                  onChange={() => onThemeStyleChange('studio')}
+                />
+                <span>Classic Piano</span>
+              </label>
+            </div>
+            {themeStyle === 'vaporwave' && (
+              <div className="palette-swatches" role="group" aria-label="Accent color">
+                {VAPORWAVE_PALETTES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="chip palette-chip"
+                    aria-pressed={accentPalette === p.id}
+                    onClick={() => onAccentPaletteChange(p.id)}
+                  >
+                    <span
+                      className="palette-dot"
+                      style={{ backgroundColor: p.swatch }}
+                      aria-hidden="true"
+                    />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 3. Progress & Full Studio */}
+          <section className="dialog-section" aria-labelledby="simple-progress-heading">
+            <h2 id="simple-progress-heading" className="field-label">
+              3. Progress &amp; Advanced Tools
+            </h2>
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="muted" style={{ fontSize: '0.82rem' }}>
+                {completedCount} lesson{completedCount === 1 ? '' : 's'} completed ·{' '}
+                {swReady ? 'Offline Ready' : online ? 'Online' : 'Offline'}
+              </span>
+              {!confirmingReset ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={completedCount === 0 && quizAnswered === 0}
+                  onClick={() => setConfirmingReset(true)}
+                >
+                  Reset Progress
+                </button>
+              ) : (
+                <div className="controls-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => {
+                      onResetProgress();
+                      setConfirmingReset(false);
+                    }}
+                  >
+                    Confirm Reset
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setConfirmingReset(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {onSwitchToFullStudio && (
+              <div className="why-box">
+                <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.88rem' }}>Need Pro Studio Controls?</strong>
+                    <p className="muted" style={{ fontSize: '0.78rem' }}>
+                      Switch to Full Studio for MIDI Out routing, CC FX mapping, JSON backups, and
+                      all 7 studios.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      onSwitchToFullStudio();
+                      dialogRef.current?.close();
+                    }}
+                  >
+                    Open Full Studio →
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : (
       <div className="dialog-body">
         {/* 1-Click Quick-Start Studio Profiles */}
         <section className="dialog-section" aria-labelledby="profiles-heading">
@@ -643,6 +909,7 @@ export function SettingsDialog({
           </div>
         </section>
       </div>
+      )}
     </dialog>
   );
 }

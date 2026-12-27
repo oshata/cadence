@@ -710,8 +710,8 @@
   .dialog-body {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
-    padding: 1.15rem 1.25rem 1.35rem;
+    gap: 0.9rem;
+    padding: 0.9rem 1.15rem 1.1rem;
   }
 
   .dialog-section {
@@ -2301,24 +2301,26 @@
     line-height: 1;
   }
 
-  /* Wave-14: Beginner-First Simple Mode, Start Here Hero & Easy Mood Cards */
+  /* Wave-14 & 15: Beginner-First Simple Mode, Compact Start Here Hero & Easy Mood Cards */
   .beginner-home {
-    gap: 1rem;
+    gap: 0.75rem;
   }
 
   .beginner-hero-card {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    padding: clamp(1rem, 2.2vw, 1.45rem);
+    gap: 0.7rem;
+    padding: clamp(0.85rem, 1.8vw, 1.2rem);
     border-radius: var(--radius-md);
     background: linear-gradient(
       145deg,
-      color-mix(in oklab, var(--color-accent) 10%, var(--color-canvas)) 0%,
+      color-mix(in oklab, var(--color-accent) 11%, var(--color-canvas)) 0%,
       color-mix(in oklab, var(--color-secondary) 8%, var(--color-canvas)) 100%
     );
-    border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--color-border-strong));
-    box-shadow: var(--shadow-sm);
+    border: 1px solid color-mix(in oklab, var(--color-accent) 36%, var(--color-border-strong));
+    box-shadow:
+      var(--shadow-sm),
+      inset 0 1px 0 color-mix(in oklab, white 9%, transparent);
   }
 
   .beginner-hero-top {
@@ -2326,7 +2328,7 @@
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 1rem 1.25rem;
+    gap: 0.8rem 1.15rem;
   }
 
   .beginner-hero-top > :first-child {
@@ -2337,7 +2339,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.5rem;
+    gap: 0.45rem;
     flex-shrink: 0;
   }
 
@@ -2349,8 +2351,8 @@
   }
 
   .beginner-lead {
-    font-size: 0.96rem;
-    line-height: 1.5;
+    font-size: 0.93rem;
+    line-height: 1.45;
     color: var(--color-ink);
     max-inline-size: 62ch;
   }
@@ -2358,20 +2360,20 @@
   .beginner-step-dots {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 0.4rem;
   }
 
   .beginner-step-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.35rem 0.72rem;
+    padding: 0.3rem 0.68rem;
     border-radius: var(--radius-pill);
     font-size: var(--text-xs);
     font-weight: 700;
-    background-color: var(--color-surface);
+    background-color: color-mix(in oklab, var(--color-surface) 88%, transparent);
     color: var(--color-ink-secondary);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid color-mix(in oklab, var(--color-border-strong) 65%, var(--color-border));
     transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 
     &.is-current {
@@ -2390,8 +2392,14 @@
 
   .beginner-paths-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  @media (max-width: 720px) {
+    .beginner-paths-grid {
+      grid-template-columns: 1fr;
+    }
   }
 
   .beginner-path-card {
@@ -2399,38 +2407,42 @@
     flex-direction: column;
     align-items: flex-start;
     text-align: start;
-    gap: 0.4rem;
-    padding: 1rem 1.05rem;
+    gap: 0.25rem;
+    padding: 0.72rem 0.9rem;
     border-radius: var(--radius-md);
-    background-color: var(--color-canvas);
-    border: 1px solid var(--color-border-strong);
+    background-color: color-mix(in oklab, var(--color-canvas) 88%, var(--color-surface));
+    border: 1px solid color-mix(in oklab, var(--color-border-strong) 55%, var(--color-border));
     color: var(--color-ink);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, white 6%, transparent);
     transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
 
     &:hover {
-      border-color: var(--color-accent);
+      border-color: color-mix(in oklab, var(--color-accent) 75%, var(--color-border-strong));
       background-color: color-mix(in oklab, var(--color-accent) 7%, var(--color-canvas));
       transform: translateY(-1px);
     }
 
-    & > strong {
-      font-size: 1rem;
-    }
-
     & > .muted {
-      font-size: 0.82rem;
-      line-height: 1.45;
+      font-size: 0.79rem;
+      line-height: 1.38;
     }
   }
 
+  .beginner-path-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.94rem;
+  }
+
   .beginner-path-icon {
-    font-size: 1.35rem;
+    font-size: 1.1rem;
     line-height: 1;
   }
 
   .beginner-path-cta {
     margin-block-start: auto;
-    padding-block-start: 0.35rem;
+    padding-block-start: 0.2rem;
     font-size: var(--text-xs);
     font-weight: 700;
     color: var(--color-accent);
