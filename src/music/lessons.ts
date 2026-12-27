@@ -7,13 +7,15 @@ export type LessonTrack =
   | 'Foundations'
   | 'Real Songs & Hands'
   | 'Color & Sevenths'
-  | 'Pro Voicings & Improv';
+  | 'Pro Voicings & Improv'
+  | 'JRPG Piano Craft';
 
 export const LESSON_TRACKS: readonly LessonTrack[] = [
   'Foundations',
   'Real Songs & Hands',
   'Color & Sevenths',
   'Pro Voicings & Improv',
+  'JRPG Piano Craft',
 ];
 
 export interface LessonStep {
@@ -617,6 +619,152 @@ export const LESSONS: readonly LessonDef[] = [
         whyItWorks: 'Resolving a borrowed minor climb onto a blazing Major I chord delivers maximum heroic contrast.',
         targetMidis: [60, 64, 67],
         matchMode: 'pitch_classes',
+      },
+    ],
+  },
+
+  // Track 5: JRPG Piano Craft (4 original lessons inspired by FF, CC, and CT piano writing)
+  {
+    id: 'ff-descending-bass',
+    title: 'FF-Style Descending Bass Ballads',
+    subtitle: 'Anchor a tender descending bassline under a ringing upper melody.',
+    track: 'JRPG Piano Craft',
+    level: 'Beginner',
+    steps: [
+      {
+        id: 'ffdb-1',
+        prompt: '1. G Major Root (G3 – B4 – D5)',
+        instruction: 'Play G3 in the bass with B4 and D5 shimmering above.',
+        tip: 'Let the right hand sing slightly louder than the left.',
+        whyItWorks: 'A spacious tenth/twelfth gap between bass and melody creates the signature wistful ballad warmth.',
+        targetMidis: [55, 71, 74],
+        matchMode: 'exact_midis',
+      },
+      {
+        id: 'ffdb-2',
+        prompt: '2. D/F♯ (F♯3 – A4 – D5)',
+        instruction: 'Step the bass down a half-step to F♯3 while holding D5 stationary.',
+        tip: 'Only your left hand and right thumb need to move.',
+        whyItWorks: 'Stepwise descending bass motion (G → F♯ → E) pulls the listener forward like a story unfolding.',
+        targetMidis: [54, 69, 74],
+        matchMode: 'exact_midis',
+      },
+      {
+        id: 'ffdb-3',
+        prompt: '3. Em7 (E3 – B4 – D5)',
+        instruction: 'Drop the bass one more step to E3 and lift the inner voice to B4.',
+        tip: 'Pair this with Starlight Piano Ballad in the Songs tab!',
+        whyItWorks: 'Keeping D5 as a glowing pedal tone across all three chords unifies the harmony seamlessly.',
+        targetMidis: [52, 71, 74],
+        matchMode: 'exact_midis',
+      },
+    ],
+  },
+  {
+    id: 'cc-celtic-dorian',
+    title: 'Chrono Cross 6/8 Celtic Dorian',
+    subtitle: 'Capture the sunlit coastal folk-harp sound using E Dorian and its raised 6th.',
+    track: 'JRPG Piano Craft',
+    level: 'Intermediate',
+    steps: [
+      {
+        id: 'ccd-1',
+        prompt: '1. Roll the E Dorian Harp Frame',
+        instruction: 'Play E3 → B3 → E4 → G4 in a lilting arc.',
+        tip: 'Count gently in 6/8: ONE-two-three, FOUR-five-six.',
+        whyItWorks: 'Open fifths and tenths in the left hand evoke acoustic harp and guitar accompaniment.',
+        targetMidis: [52, 59, 64, 67],
+        matchMode: 'sequence',
+      },
+      {
+        id: 'ccd-2',
+        prompt: '2. Climb Through the Raised 6th (C♯5)',
+        instruction: 'Play B4 → C♯5 → D5 → E5 one note at a time.',
+        tip: 'C♯5 is the bright Dorian color note!',
+        whyItWorks: 'Raising the 6th scale degree from C to C♯ swaps melancholy minor for bittersweet Celtic adventure.',
+        targetMidis: [71, 73, 74, 76],
+        matchMode: 'sequence',
+      },
+      {
+        id: 'ccd-3',
+        prompt: '3. Dorian D Major Lift (D4 – F♯4 – A4)',
+        instruction: 'Hold D Major together — the sunlit VII chord in E Dorian.',
+        tip: 'Practice Shoreline Celtic Waltz (CC-Style 6/8) next!',
+        whyItWorks: 'Alternating Em ↔ D keeps the ear floating without harsh dominant tension.',
+        targetMidis: [62, 66, 69],
+        matchMode: 'pitch_classes',
+      },
+    ],
+  },
+  {
+    id: 'ct-modal-mixture',
+    title: 'Chrono Trigger Modal Color & Ostinato',
+    subtitle: 'Blend D Minor nostalgia with Dorian brightness and dramatic borrowed chords.',
+    track: 'JRPG Piano Craft',
+    level: 'Intermediate',
+    steps: [
+      {
+        id: 'ctm-1',
+        prompt: '1. Establish D Minor Home (D – F – A)',
+        instruction: 'Play D – F – A cleanly in any octave.',
+        tip: 'Picture a timeless clockwork town at dusk.',
+        whyItWorks: 'Natural minor grounds the ear before surprising modal lifts.',
+        targetMidis: [62, 65, 69],
+        matchMode: 'pitch_classes',
+      },
+      {
+        id: 'ctm-2',
+        prompt: '2. Shift to Dorian G Major (G – B – D)',
+        instruction: 'Move to G – B – D — notice the bright natural B instead of B♭!',
+        tip: 'That B natural creates instant nostalgic lift.',
+        whyItWorks: 'Borrowing IV Major from D Dorian injects hope inside a minor-key progression.',
+        targetMidis: [55, 59, 62],
+        matchMode: 'pitch_classes',
+      },
+      {
+        id: 'ctm-3',
+        prompt: '3. Warm B♭maj7 Landing (B♭ – D – F – A)',
+        instruction: 'Now play B♭ – D – F – A for cinematic bittersweet color.',
+        tip: 'Check out Chrono Waltz (3/4) and Wind Across Eras in Songs!',
+        whyItWorks: 'Flipping quickly from B natural (in G) to B♭maj7 gives JRPG melodies their unforgettable emotional swing.',
+        targetMidis: [58, 62, 65, 69],
+        matchMode: 'pitch_classes',
+      },
+    ],
+  },
+  {
+    id: 'jrpg-two-hand-arp',
+    title: 'Two-Hand JRPG Arpeggio Independence',
+    subtitle: 'Keep a steady flowing left-hand pattern while landing lush upper-structure chords.',
+    track: 'JRPG Piano Craft',
+    level: 'Intermediate',
+    steps: [
+      {
+        id: 'j2h-1',
+        prompt: '1. Flowing Left-Hand 5th–9th Pattern',
+        instruction: 'Roll C3 → G3 → C4 → D4 with a relaxed wrist.',
+        tip: 'Use Sustain (Space) to blend the fifth and ninth.',
+        whyItWorks: 'The root–5th–octave–9th frame gives instant orchestral width using only one hand.',
+        targetMidis: [48, 55, 60, 62],
+        matchMode: 'sequence',
+      },
+      {
+        id: 'j2h-2',
+        prompt: '2. Hands Together: Cadd9 Spread',
+        instruction: 'Hold C3 in the left hand with E4–G4–D5 in the right hand.',
+        tip: 'Keep your shoulders loose and let the top D5 chime.',
+        whyItWorks: 'Placing the 9th (D5) on top avoids muddiness and turns a plain triad into a glowing title-screen chord.',
+        targetMidis: [48, 64, 67, 74],
+        matchMode: 'exact_midis',
+      },
+      {
+        id: 'j2h-3',
+        prompt: '3. Resolve to Luminous Am9',
+        instruction: 'Move to A3 bass with C4–E4–B4 in the right hand.',
+        tip: 'Pair this technique with Another World Lullaby in Songs.',
+        whyItWorks: 'Both C and E stay as common tones between Cadd9 and Am9, giving silky two-hand flow.',
+        targetMidis: [57, 60, 64, 71],
+        matchMode: 'exact_midis',
       },
     ],
   },

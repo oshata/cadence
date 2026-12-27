@@ -53,10 +53,11 @@ describe('scales', () => {
 });
 
 describe('lessons', () => {
-  it('validates exact_midis, pitch_classes, sequence steps, and all 4 tracks', () => {
-    expect(LESSONS.length).toBe(16);
+  it('validates exact_midis, pitch_classes, sequence steps, and all 5 tracks', () => {
+    expect(LESSONS.length).toBe(20);
     const tracks = new Set(LESSONS.map((l) => l.track));
-    expect(tracks.size).toBe(4);
+    expect(tracks.size).toBe(5);
+    expect(tracks.has('JRPG Piano Craft')).toBe(true);
     for (const lesson of LESSONS) {
       for (const step of lesson.steps) {
         expect(step.whyItWorks.length).toBeGreaterThan(10);

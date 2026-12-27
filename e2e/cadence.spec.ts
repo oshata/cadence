@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { createDemoMusicXml } from '../src/music/musicXmlParser';
+import { createDemoMxlBytes } from '../src/music/mxlUnpacker';
 
 const QA_DIR = '/tmp/cadence-qa';
 fs.mkdirSync(QA_DIR, { recursive: true });
@@ -57,24 +58,38 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-ab-loop.png`, fullPage: true });
 
-    // Import MusicXML file and verify success banner + selection
-    const fileInput = page.locator('input[type="file"][accept*=".musicxml"]');
+    // Switch to Split View (scrolling Sheet Music + compact Falling Notes) & capture screenshot
+    await page.getByRole('button', { name: 'Split View' }).click();
+    await expect(page.locator('svg.song-sheet-svg')).toBeVisible();
+    await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-songs-split-staff.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Falling Notes' }).click();
+
+    // Import compressed .mxl file -> Track & Hand Assignment picker -> import selected tracks
+    const mxlBytes = await createDemoMxlBytes(createDemoMusicXml(), true);
+    const fileInput = page.locator('input[type="file"][accept*=".mxl"]');
     await fileInput.setInputFiles({
-      name: 'demo.musicxml',
-      mimeType: 'application/xml',
-      buffer: Buffer.from(createDemoMusicXml(), 'utf-8'),
+      name: 'crystal-demo.mxl',
+      mimeType: 'application/vnd.recordare.musicxml',
+      buffer: Buffer.from(mxlBytes),
     });
-    await expect(page.getByText(/Imported "Crystal Demo Score" from MusicXML/)).toBeVisible();
+    await expect(page.getByText('Track & Hand Assignment')).toBeVisible();
+    await page.getByRole('button', { name: 'Import Selected Tracks' }).click();
+    await expect(page.getByText(/Imported "Crystal Demo Score"/)).toBeVisible();
 
     // Switch Tone dropdown to Concert Grand (Sampled) and verify zero console errors
     await page.locator('#preset-select').selectOption('sampled');
     await expect(page.locator('#preset-select')).toHaveValue('sampled');
     await page.waitForTimeout(150);
 
-    // Switch to Lessons & Scales -> verify Study Plan & Why It Works
+    // Switch to Lessons & Scales -> verify Study Plan, Why It Works, and JRPG Piano Craft track
     await page.getByRole('tab', { name: 'Lessons & Scales' }).click();
     await expect(page.getByText("Today's Study Plan")).toBeVisible();
     await expect(page.getByText('Why It Works')).toBeVisible();
+    await page.getByRole('button', { name: /^JRPG Piano Craft \(\d+\/4\)$/ }).click();
+    await expect(page.getByRole('button', { name: /Chrono Cross 6\/8 Celtic Dorian/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /FF-Style Descending Bass Ballads/ })).toBeVisible();
 
     // Switch to Practice -> Read Phrases -> verify PhraseStaff SVG
     await page.getByRole('tab', { name: 'Practice' }).click();
@@ -83,16 +98,21 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-practice-phrases.png`, fullPage: true });
 
-    // Switch to FM-1 Patches -> Live DX7 Editor
+    // Switch to FM-1 Patches -> verify JRPG starter DX7 patches & Live DX7 Editor
     await page.getByRole('tab', { name: 'FM-1 Patches' }).click();
+    await expect(page.getByText('CRYS BELL')).toBeVisible();
+    await expect(page.getByText('CELT HARP')).toBeVisible();
+    await expect(page.getByText('CHRONO PAD')).toBeVisible();
     await page.getByRole('button', { name: /Live DX7 Editor/ }).click();
     await expect(page.getByText('OP1', { exact: true })).toBeVisible();
 
-    // Switch to Circle of Fifths, open Settings, verify rolled-chord grace & toggle Dark mode + 27-Key FM-1 mode
+    // Switch to Circle of Fifths, open Settings, verify rolled-chord grace & backup controls, toggle Dark & 27-Key
     await page.getByRole('tab', { name: 'Circle of Fifths' }).click();
     await page.getByRole('button', { name: 'Settings & Hardware' }).click();
     await expect(page.locator('dialog#settings-dialog')).toBeVisible();
     await expect(page.getByLabel(/Rolled-chord grace window/)).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Export Backup (.json)' })).toBeVisible();
+    await expect(page.getByText('Restore Backup (.json)')).toBeVisible();
     await page.getByLabel('Dark', { exact: true }).check();
     await page.getByLabel('27 Keys (M-VAVE FM-1)').check();
     await page.getByRole('button', { name: 'Close' }).click();

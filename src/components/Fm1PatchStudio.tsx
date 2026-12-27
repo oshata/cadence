@@ -194,7 +194,7 @@ export function Fm1PatchStudio({
         {subView === 'library' ? (
           <div className="section-stack">
             <div className="field-block">
-              <span className="field-label">1. Starter DX7 Piano &amp; Keys Pack</span>
+              <span className="field-label">1. Starter DX7 Keys &amp; JRPG Pack (9 Patches)</span>
               <div className="progression-presets">
                 {STARTER_DX7_PATCHES.map((voice) => (
                   <div key={voice.name} className="preset-card syx-card">

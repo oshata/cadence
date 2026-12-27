@@ -80,6 +80,10 @@
     overflow: hidden;
   }
 
+  .falling-notes-wrap.is-compact {
+    block-size: clamp(128px, 18dvh, 160px);
+  }
+
   .falling-notes-canvas {
     display: block;
     inline-size: 100%;

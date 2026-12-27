@@ -8,6 +8,7 @@ import {
   FallingNotesRoll,
   type SongPracticeMode,
   type SongSessionState,
+  type SongVisualMode,
 } from './components/FallingNotesStudio';
 import { Fm1PatchStudio } from './components/Fm1PatchStudio';
 import { LessonsAndScales, type LearnSubView } from './components/LessonsAndScales';
@@ -18,7 +19,11 @@ import { ProgressionStudio } from './components/ProgressionStudio';
 import type { LiveNoteEvent } from './components/PhraseLooper';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useKeyboardInput } from './hooks/useKeyboardInput';
-import { useLocalProgress, type LabelMode } from './hooks/useLocalProgress';
+import {
+  sanitizePersistedState,
+  useLocalProgress,
+  type LabelMode,
+} from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
 import {
   computeAutoOctaveStart,
@@ -32,7 +37,9 @@ import {
   pruneRecentPresses,
   recordNotePress,
 } from './music/rollingChord';
+import { parseProfileBackup, serializeProfileBackup } from './music/profileBackup';
 import type { BuiltScale } from './music/scales';
+import { findTopTrickySong } from './music/songMastery';
 import {
   SONGS,
   computeLoopBeatBounds,
@@ -72,6 +79,8 @@ export function App() {
     deleteCustomProgression,
     addImportedSong,
     deleteImportedSong,
+    recordSongMastery,
+    replaceAllState,
     reviewCard,
     addCardToDeck,
     resetProgress,
@@ -111,6 +120,7 @@ export function App() {
   const [songSession, setSongSession] = useState<SongSessionState>({
     songId: SONGS[0].id,
     mode: 'wait',
+    visualMode: 'roll',
     handFilter: 'both',
     tempoScale: 1,
     loopEnabled: false,
@@ -135,6 +145,10 @@ export function App() {
   const activeSong = useMemo(
     () => allSongs.find((s) => s.id === songSession.songId) ?? SONGS[0],
     [allSongs, songSession.songId],
+  );
+  const trickySongPrompt = useMemo(
+    () => findTopTrickySong(progress.songMastery, allSongs),
+    [allSongs, progress.songMastery],
   );
   const loopBounds = useMemo(
     () => computeLoopBeatBounds(activeSong, songSession.loopStartBar, songSession.loopEndBar),
@@ -575,6 +589,38 @@ export function App() {
     });
   }, [announce]);
 
+  const handleExportBackup = useCallback(() => {
+    const json = serializeProfileBackup(progress);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cadence-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce('Exported Cadence profile backup');
+  }, [announce, progress]);
+
+  const handleRestoreBackup = useCallback(
+    (jsonText: string): { ok: boolean; message: string } => {
+      try {
+        const next = parseProfileBackup(jsonText, sanitizePersistedState);
+        replaceAllState(next);
+        announce('Restored Cadence profile backup');
+        return {
+          ok: true,
+          message: `Restored backup (${next.completedLessonIds.length} lessons, ${next.importedSongs.length} imported songs).`,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Could not restore backup file.',
+        };
+      }
+    },
+    [announce, replaceAllState],
+  );
+
   const headerMidiLabel =
     midi.bleStatus === 'connected'
       ? `BLE: ${midi.bleDeviceName}`
@@ -734,6 +780,7 @@ export function App() {
             <FallingNotesControls
               session={songSession}
               importedSongs={progress.importedSongs}
+              songMastery={progress.songMastery}
               smartFitEnabled={smartFitEnabled}
               smartFitFoldedCount={smartFitFoldedCount}
               layoutMode={layoutMode}
@@ -779,6 +826,9 @@ export function App() {
                 }));
                 setSongRestartToken((t) => t + 1);
               }}
+              onVisualModeChange={(visualMode: SongVisualMode) =>
+                setSongSession((prev) => ({ ...prev, visualMode }))
+              }
               onHandFilterChange={(handFilter: HandFilter) => {
                 pianoEngine.releaseAll();
                 setSongSession((prev) => ({
@@ -814,6 +864,21 @@ export function App() {
                   finished: false,
                 }));
                 setSongRestartToken((t) => t + 1);
+              }}
+              onLoopTrickyBars={(startBar, endBar) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  mode: 'wait',
+                  loopEnabled: true,
+                  loopStartBar: startBar,
+                  loopEndBar: endBar,
+                  loopPassCount: 0,
+                  isPlaying: false,
+                  finished: false,
+                }));
+                setSongRestartToken((t) => t + 1);
+                announce(`Looping tricky bars ${startBar}–${endBar}`);
               }}
               onToggleAutoSpeedUp={() =>
                 setSongSession((prev) => ({ ...prev, autoSpeedUp: !prev.autoSpeedUp }))
@@ -860,6 +925,23 @@ export function App() {
                 setChordInversion(0);
                 setChordVoicingStyle('shell');
                 setActiveTab('chords');
+              }}
+              trickySongPrompt={trickySongPrompt}
+              onJumpToTrickySong={(songId, startBar, endBar) => {
+                handleStopSound();
+                setSongSession((prev) => ({
+                  ...prev,
+                  songId,
+                  mode: 'wait',
+                  loopEnabled: true,
+                  loopStartBar: startBar,
+                  loopEndBar: endBar,
+                  loopPassCount: 0,
+                  isPlaying: false,
+                  finished: false,
+                }));
+                setSongRestartToken((t) => t + 1);
+                setActiveTab('songs');
               }}
               onAnnounce={announce}
             />
@@ -955,6 +1037,7 @@ export function App() {
                 <FallingNotesRoll
                   song={activeSong}
                   mode={songSession.mode}
+                  visualMode={songSession.visualMode}
                   handFilter={songSession.handFilter}
                   smartFitEnabled={smartFitEnabled}
                   tempoScale={songSession.tempoScale}
@@ -967,9 +1050,11 @@ export function App() {
                   layoutMode={layoutMode}
                   activeNotes={activeNotes}
                   practiceNotes={practiceNotes}
+                  lastPressedMidi={lastPressedMidi}
                   onSmartFitInfo={setSmartFitFoldedCount}
                   onLoopPassComplete={handleLoopPassComplete}
                   onConsumeRolledNotes={consumeRolledNotes}
+                  onSongMasteryRecorded={recordSongMastery}
                   onProgressUpdate={handleSongProgress}
                   onPlaybackNotesChange={setPlaybackNotes}
                   onFinished={handleSongFinished}
@@ -1032,6 +1117,8 @@ export function App() {
         completedCount={progress.completedLessonIds.length}
         quizAnswered={progress.quizStats.answered}
         onResetProgress={resetProgress}
+        onExportBackup={handleExportBackup}
+        onRestoreBackup={handleRestoreBackup}
       />
 
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">

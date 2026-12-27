@@ -330,6 +330,30 @@ export const STARTER_DX7_PATCHES: readonly Dx7Voice[] = [
     { rates: [99, 72, 50, 72], levels: [99, 48, 0, 0], ol: 86, fc: 0, ff: 50 },
     { rates: [99, 56, 40, 68], levels: [99, 72, 20, 0], ol: 99, fc: 0, ff: 50 },
   ]),
+  craftVoice(6, 'CRYS BELL', 5, 4, [
+    { rates: [99, 56, 30, 44], levels: [99, 52, 0, 0], ol: 74, fc: 7, det: 9 },
+    { rates: [99, 48, 28, 42], levels: [99, 58, 0, 0], ol: 94, fc: 2, det: 6 },
+    { rates: [99, 64, 34, 48], levels: [99, 44, 0, 0], ol: 66, fc: 11, det: 8 },
+    { rates: [99, 44, 24, 40], levels: [99, 66, 0, 0], ol: 96, fc: 1, det: 7 },
+    { rates: [99, 52, 28, 44], levels: [99, 48, 0, 0], ol: 62, fc: 3, det: 10 },
+    { rates: [99, 40, 22, 38], levels: [99, 70, 0, 0], ol: 99, fc: 1, det: 5 },
+  ]),
+  craftVoice(7, 'CELT HARP', 1, 5, [
+    { rates: [99, 66, 38, 52], levels: [99, 42, 0, 0], ol: 68, fc: 2, det: 8 },
+    { rates: [99, 58, 34, 48], levels: [99, 54, 0, 0], ol: 82, fc: 1, det: 6 },
+    { rates: [98, 46, 26, 44], levels: [99, 60, 0, 0], ol: 94, fc: 1, det: 7 },
+    { rates: [99, 72, 42, 54], levels: [99, 36, 0, 0], ol: 64, fc: 3, det: 9 },
+    { rates: [99, 54, 30, 46], levels: [99, 52, 0, 0], ol: 76, fc: 1, det: 8 },
+    { rates: [97, 42, 24, 42], levels: [99, 64, 0, 0], ol: 99, fc: 1, det: 7 },
+  ]),
+  craftVoice(8, 'CHRONO PAD', 5, 3, [
+    { rates: [34, 28, 22, 30], levels: [99, 88, 84, 0], ol: 58, fc: 1, det: 11 },
+    { rates: [28, 24, 20, 28], levels: [99, 92, 90, 0], ol: 94, fc: 1, det: 3 },
+    { rates: [36, 28, 22, 30], levels: [99, 84, 80, 0], ol: 54, fc: 2, det: 12 },
+    { rates: [30, 24, 20, 26], levels: [99, 90, 88, 0], ol: 92, fc: 1, det: 4 },
+    { rates: [32, 26, 22, 28], levels: [99, 86, 82, 0], ol: 60, fc: 1, det: 9 },
+    { rates: [26, 22, 18, 26], levels: [99, 94, 92, 0], ol: 98, fc: 1, det: 6 },
+  ]),
 ];
 
 const DX7_CARRIERS: Readonly<Record<number, number[]>> = {

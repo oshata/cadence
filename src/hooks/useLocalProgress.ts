@@ -4,6 +4,11 @@ import type { KeyboardLayoutMode } from '../music/keyboardLayout';
 import type { ProgressionDef } from '../music/progressions';
 import type { SongDef } from '../music/songs';
 import {
+  mergeSongMastery,
+  type SongAttemptSummary,
+  type SongMasteryRecord,
+} from '../music/songMastery';
+import {
   createCustomSrsCard,
   createDefaultSrsDeck,
   reviewSrsCard,
@@ -37,6 +42,7 @@ export interface PersistedState {
   metronomeEnabled: boolean;
   customProgressions: ProgressionDef[];
   importedSongs: SongDef[];
+  songMastery: Record<string, SongMasteryRecord>;
   srsDeck: SrsCard[];
   dailyLog: DailyPracticeLog;
 }
@@ -59,17 +65,15 @@ function createDefaultState(): PersistedState {
     metronomeEnabled: false,
     customProgressions: [],
     importedSongs: [],
+    songMastery: {},
     srsDeck: createDefaultSrsDeck(),
     dailyLog: {},
   };
 }
 
-function loadState(): PersistedState {
+export function sanitizePersistedState(parsed: Partial<PersistedState>): PersistedState {
   const defaults = createDefaultState();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
     return {
       completedLessonIds: Array.isArray(parsed.completedLessonIds)
         ? parsed.completedLessonIds.filter((id): id is string => typeof id === 'string')
@@ -131,6 +135,19 @@ function loadState(): PersistedState {
               s.notes.length > 0,
           )
         : [],
+      songMastery:
+        parsed.songMastery && typeof parsed.songMastery === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.songMastery).filter(
+                ([k, v]) =>
+                  typeof k === 'string' &&
+                  Boolean(v) &&
+                  typeof v === 'object' &&
+                  typeof (v as SongMasteryRecord).songId === 'string' &&
+                  typeof (v as SongMasteryRecord).completions === 'number',
+              ),
+            )
+          : {},
       srsDeck:
         Array.isArray(parsed.srsDeck) && parsed.srsDeck.length > 0
           ? parsed.srsDeck.filter(
@@ -144,6 +161,17 @@ function loadState(): PersistedState {
       dailyLog:
         parsed.dailyLog && typeof parsed.dailyLog === 'object' ? parsed.dailyLog : {},
     };
+  } catch {
+    return defaults;
+  }
+}
+
+function loadState(): PersistedState {
+  const defaults = createDefaultState();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    return sanitizePersistedState(JSON.parse(raw) as Partial<PersistedState>);
   } catch {
     return defaults;
   }
@@ -202,7 +230,7 @@ export function useLocalProgress() {
     <
       K extends keyof Omit<
         PersistedState,
-        'completedLessonIds' | 'quizStats' | 'srsDeck' | 'dailyLog' | 'importedSongs'
+        'completedLessonIds' | 'quizStats' | 'srsDeck' | 'dailyLog' | 'importedSongs' | 'songMastery'
       >,
     >(
       key: K,
@@ -245,6 +273,21 @@ export function useLocalProgress() {
     }));
   }, []);
 
+  const recordSongMastery = useCallback((attempt: SongAttemptSummary) => {
+    setState((prev) => ({
+      ...prev,
+      songMastery: {
+        ...prev.songMastery,
+        [attempt.songId]: mergeSongMastery(prev.songMastery[attempt.songId], attempt),
+      },
+      dailyLog: incrementDaily(prev.dailyLog, 'reviews'),
+    }));
+  }, []);
+
+  const replaceAllState = useCallback((next: PersistedState) => {
+    setState(next);
+  }, []);
+
   const reviewCard = useCallback((cardId: string, rating: SrsRating) => {
     setState((prev) => ({
       ...prev,
@@ -266,6 +309,7 @@ export function useLocalProgress() {
       ...prev,
       completedLessonIds: [],
       quizStats: { answered: 0, correct: 0, bestStreak: 0 },
+      songMastery: {},
       srsDeck: createDefaultSrsDeck(),
       dailyLog: {},
     }));
@@ -280,6 +324,8 @@ export function useLocalProgress() {
     deleteCustomProgression,
     addImportedSong,
     deleteImportedSong,
+    recordSongMastery,
+    replaceAllState,
     reviewCard,
     addCardToDeck,
     resetProgress,

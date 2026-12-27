@@ -38,6 +38,8 @@ interface SettingsDialogProps {
   completedCount: number;
   quizAnswered: number;
   onResetProgress: () => void;
+  onExportBackup: () => void;
+  onRestoreBackup: (jsonText: string) => { ok: boolean; message: string };
 }
 
 export function SettingsDialog({
@@ -73,8 +75,11 @@ export function SettingsDialog({
   completedCount,
   quizAnswered,
   onResetProgress,
+  onExportBackup,
+  onRestoreBackup,
 }: SettingsDialogProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const { online, swReady } = useOfflineStatus();
 
   useEffect(() => {
@@ -84,6 +89,7 @@ export function SettingsDialog({
     const handleClose = () => {
       dialog.returnValue = '';
       setConfirmingReset(false);
+      setBackupNotice(null);
     };
     dialog.addEventListener('close', handleClose);
 
@@ -406,6 +412,38 @@ export function SettingsDialog({
             {completedCount} lesson{completedCount === 1 ? '' : 's'} completed · {quizAnswered} quiz
             question{quizAnswered === 1 ? '' : 's'} answered. Stored only in this browser.
           </p>
+          <div className="controls-row">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onExportBackup}>
+              Export Backup (.json)
+            </button>
+            <label className="btn btn-sm">
+              Restore Backup (.json)
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="visually-hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const text = await file.text();
+                  const res = onRestoreBackup(text);
+                  setBackupNotice({
+                    kind: res.ok ? 'success' : 'error',
+                    text: res.message,
+                  });
+                }}
+              />
+            </label>
+          </div>
+          {backupNotice && (
+            <div
+              className={`feedback-banner ${backupNotice.kind === 'success' ? 'is-success' : 'is-error'}`}
+            >
+              <span aria-hidden="true">{backupNotice.kind === 'success' ? '✓' : '✕'}</span>
+              <span>{backupNotice.text}</span>
+            </div>
+          )}
           <div className="controls-row">
             {!confirmingReset ? (
               <button

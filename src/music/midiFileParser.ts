@@ -1,3 +1,4 @@
+import type { DraftRawNote, ParsedScoreDraft, ScoreTrackInfo, TrackHandAssignment } from './scoreImport';
 import type { SongDef, SongNoteEvent } from './songs';
 
 export interface MidiParseResult {
@@ -99,6 +100,7 @@ export function parseMidiFile(
   let parsedTrackCount = 0;
 
   const rawNotes: RawNote[] = [];
+  const trackNames = new Map<number, string>();
 
   while (pos + 8 <= bytes.length && parsedTrackCount < Math.max(1, declaredTracks)) {
     const chunkTag = readAscii(bytes, pos, 4);
@@ -157,9 +159,12 @@ export function parseMidiFile(
           if (idx >= 0 && idx < 15) {
             keyLabel = mi === 1 ? MINOR_KEY_NAMES[idx] : MAJOR_KEY_NAMES[idx];
           }
-        } else if (metaType === 0x03 && !firstTrackName) {
+        } else if (metaType === 0x03) {
           const name = readAscii(bytes, metaStart, metaEnd - metaStart);
-          if (name) firstTrackName = name;
+          if (name) {
+            if (!firstTrackName) firstTrackName = name;
+            if (!trackNames.has(trackIdx)) trackNames.set(trackIdx, name);
+          }
         }
 
         i = metaEnd;
@@ -262,6 +267,201 @@ export function parseMidiFile(
     },
     trackCount: parsedTrackCount,
     trimmedCount,
+  };
+}
+
+export function parseMidiDraft(
+  input: ArrayBuffer | Uint8Array,
+  fileName = 'Imported MIDI',
+): ParsedScoreDraft {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes.length < 14) {
+    throw new Error('File is too small to be a valid MIDI (.mid) file.');
+  }
+
+  const headerTag = readAscii(bytes, 0, 4);
+  if (headerTag !== 'MThd') {
+    throw new Error('Invalid MIDI header (expected MThd).');
+  }
+
+  const headerLen = readUint32BE(bytes, 4);
+  const format = readUint16BE(bytes, 8);
+  const declaredTracks = readUint16BE(bytes, 10);
+  const division = readUint16BE(bytes, 12);
+
+  if (format > 2) {
+    throw new Error(`Unsupported MIDI format (${format}). Only Format 0 and 1 are supported.`);
+  }
+  if ((division & 0x8000) !== 0 || division === 0) {
+    throw new Error('SMPTE timecode MIDI files are not supported (expected PPQ ticks per beat).');
+  }
+
+  const ppq = division;
+  let pos = 8 + headerLen;
+  let bpm = 100;
+  let keyLabel = 'C Major';
+  let firstTrackName = '';
+  let parsedTrackCount = 0;
+
+  const rawNotes: RawNote[] = [];
+  const trackNames = new Map<number, string>();
+
+  while (pos + 8 <= bytes.length && parsedTrackCount < Math.max(1, declaredTracks)) {
+    const chunkTag = readAscii(bytes, pos, 4);
+    const chunkLen = readUint32BE(bytes, pos + 4);
+    pos += 8;
+    const chunkEnd = Math.min(bytes.length, pos + chunkLen);
+
+    if (chunkTag !== 'MTrk') {
+      pos = chunkEnd;
+      continue;
+    }
+
+    const trackIdx = parsedTrackCount;
+    parsedTrackCount += 1;
+
+    let i = pos;
+    let absTick = 0;
+    let runningStatus = 0;
+    const openNotes = new Map<string, number[]>();
+
+    while (i < chunkEnd) {
+      const vlq = readVlq(bytes, i, chunkEnd);
+      absTick += vlq.value;
+      i = vlq.next;
+      if (i >= chunkEnd) break;
+
+      let status = bytes[i];
+      if ((status & 0x80) !== 0) {
+        i += 1;
+        if (status < 0xf0) runningStatus = status;
+      } else {
+        if (runningStatus === 0) break;
+        status = runningStatus;
+      }
+
+      if (status === 0xff) {
+        if (i >= chunkEnd) break;
+        const metaType = bytes[i++];
+        const lenVlq = readVlq(bytes, i, chunkEnd);
+        const metaStart = lenVlq.next;
+        const metaEnd = Math.min(chunkEnd, metaStart + lenVlq.value);
+
+        if (metaType === 0x51 && metaEnd - metaStart >= 3) {
+          const mpqn =
+            (bytes[metaStart] << 16) | (bytes[metaStart + 1] << 8) | bytes[metaStart + 2];
+          if (mpqn > 0) bpm = Math.max(40, Math.min(220, Math.round(60_000_000 / mpqn)));
+        } else if (metaType === 0x59 && metaEnd - metaStart >= 2) {
+          const sf = bytes[metaStart] > 127 ? bytes[metaStart] - 256 : bytes[metaStart];
+          const mi = bytes[metaStart + 1];
+          const idx = sf + 7;
+          if (idx >= 0 && idx < 15) {
+            keyLabel = mi === 1 ? MINOR_KEY_NAMES[idx] : MAJOR_KEY_NAMES[idx];
+          }
+        } else if (metaType === 0x03) {
+          const name = readAscii(bytes, metaStart, metaEnd - metaStart);
+          if (name) {
+            if (!firstTrackName) firstTrackName = name;
+            if (!trackNames.has(trackIdx)) trackNames.set(trackIdx, name);
+          }
+        }
+
+        i = metaEnd;
+        if (metaType === 0x2f) break;
+      } else if (status === 0xf0 || status === 0xf7) {
+        const lenVlq = readVlq(bytes, i, chunkEnd);
+        i = Math.min(chunkEnd, lenVlq.next + lenVlq.value);
+      } else if (status >= 0xf8) {
+        continue;
+      } else {
+        const command = status & 0xf0;
+        const channel = status & 0x0f;
+        const isOneByte = command === 0xc0 || command === 0xd0;
+        const d1 = bytes[i++] ?? 0;
+        const d2 = isOneByte ? 0 : bytes[i++] ?? 0;
+        if (channel === 9) continue;
+
+        if (command === 0x90 && d2 > 0) {
+          const key = `${channel}:${d1}`;
+          const list = openNotes.get(key) ?? [];
+          list.push(absTick);
+          openNotes.set(key, list);
+        } else if (command === 0x80 || (command === 0x90 && d2 === 0)) {
+          const key = `${channel}:${d1}`;
+          const list = openNotes.get(key);
+          const startTick = list?.shift();
+          if (startTick !== undefined) {
+            rawNotes.push({
+              midi: clampToPlayableRange(d1),
+              startTick,
+              durationTicks: Math.max(Math.round(ppq * 0.15), absTick - startTick),
+              trackIndex: trackIdx,
+            });
+          }
+        }
+      }
+    }
+
+    pos = chunkEnd;
+  }
+
+  if (rawNotes.length === 0) {
+    throw new Error('No melodic notes found in this MIDI file.');
+  }
+
+  const stats = new Map<number, { count: number; sum: number; min: number; max: number }>();
+  for (const n of rawNotes) {
+    const cur = stats.get(n.trackIndex) ?? { count: 0, sum: 0, min: n.midi, max: n.midi };
+    cur.count += 1;
+    cur.sum += n.midi;
+    cur.min = Math.min(cur.min, n.midi);
+    cur.max = Math.max(cur.max, n.midi);
+    stats.set(n.trackIndex, cur);
+  }
+
+  const sortedTrackEntries = Array.from(stats.entries())
+    .map(([trackIndex, s]) => ({ trackIndex, ...s, avg: s.sum / s.count }))
+    .sort((a, b) => b.avg - a.avg);
+
+  const tracks: ScoreTrackInfo[] = sortedTrackEntries.map((t, idx) => {
+    const defaultHand: TrackHandAssignment =
+      sortedTrackEntries.length === 1
+        ? 'rh'
+        : idx === 0
+          ? 'rh'
+          : idx === 1
+            ? 'lh'
+            : 'off';
+    return {
+      id: `trk-${t.trackIndex}`,
+      name: trackNames.get(t.trackIndex) || `Track ${t.trackIndex + 1}`,
+      noteCount: t.count,
+      minMidi: t.min,
+      maxMidi: t.max,
+      avgMidi: Math.round(t.avg * 10) / 10,
+      defaultHand,
+    };
+  });
+
+  const minTick = Math.min(...rawNotes.map((n) => n.startTick));
+  const draftNotes: DraftRawNote[] = rawNotes.map((n) => ({
+    midi: n.midi,
+    startBeat: Math.round(((n.startTick - minTick) / ppq) * 100) / 100,
+    durationBeats: Math.max(0.15, Math.round((n.durationTicks / ppq) * 100) / 100),
+    trackId: `trk-${n.trackIndex}`,
+  }));
+
+  const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').trim();
+  return {
+    sourceKind: 'midi',
+    title: cleanTitle || firstTrackName || 'Imported MIDI',
+    composer: 'Imported .mid',
+    keyLabel,
+    bpm,
+    beatsPerBar: 4,
+    tracks,
+    rawNotes: draftNotes,
+    trimmedCount: Math.max(0, draftNotes.length - MAX_NOTES),
   };
 }
 

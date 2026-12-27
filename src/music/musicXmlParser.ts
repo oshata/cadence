@@ -1,3 +1,4 @@
+import type { DraftRawNote, ParsedScoreDraft, ScoreTrackInfo, TrackHandAssignment } from './scoreImport';
 import type { SongDef, SongNoteEvent } from './songs';
 
 export interface MusicXmlParseResult {
@@ -184,7 +185,7 @@ export function parseMusicXmlFile(
 ): MusicXmlParseResult {
   if (fileName.toLowerCase().endsWith('.mxl') || xmlText.startsWith('PK')) {
     throw new Error(
-      "Compressed .mxl files aren't supported directly yet — in MuseScore, choose File → Export → Uncompressed MusicXML (.musicxml).",
+      "Compressed .mxl files require async import (importScoreFile / unpackMxlArchive) — or export Uncompressed MusicXML (.musicxml) from MuseScore.",
     );
   }
 
@@ -406,6 +407,251 @@ export function parseMusicXmlFile(
     },
     partCount: parts.length,
     trimmedCount,
+  };
+}
+
+export function parseMusicXmlDraft(
+  xmlText: string,
+  fileName = 'Imported Score',
+  sourceKind: 'musicxml' | 'mxl' = 'musicxml',
+): ParsedScoreDraft {
+  const root = parseXmlTree(xmlText);
+  if (!root || root.tag !== 'score-partwise') {
+    throw new Error(
+      'Invalid MusicXML file (expected a <score-partwise> document). Export uncompressed .musicxml from MuseScore or Finale.',
+    );
+  }
+
+  const workTitle = getChildText(getChild(root, 'work'), 'work-title');
+  const movementTitle = getChildText(root, 'movement-title');
+  const identification = getChild(root, 'identification');
+  const composerNode = getChildren(identification, 'creator').find(
+    (c) => !c.attrs.type || c.attrs.type === 'composer',
+  );
+  const composer = composerNode?.text.trim() || `Imported .${sourceKind}`;
+
+  // Map score-part id -> display name
+  const partList = getChild(root, 'part-list');
+  const partNameById = new Map<string, string>();
+  for (const sp of getChildren(partList, 'score-part')) {
+    const id = sp.attrs.id ?? '';
+    const name = getChildText(sp, 'part-name');
+    if (id && name) partNameById.set(id, name);
+  }
+
+  const parts = getChildren(root, 'part');
+  if (parts.length === 0) {
+    throw new Error('No musical <part> elements found in this MusicXML file.');
+  }
+
+  let bpm = 100;
+  let keyLabel = 'C Major';
+  let globalBeatsPerBar = 4;
+  let sawMultiStaff = false;
+  const rawNotes: RawXmlNote[] = [];
+
+  parts.forEach((part, partIdx) => {
+    let divisions = 1;
+    let beatsPerBar = 4;
+    let measureOriginBeats = 0;
+    const activeTies = new Map<string, RawXmlNote>();
+
+    for (const measure of getChildren(part, 'measure')) {
+      let cursorDiv = 0;
+      let lastNoteStartDiv = 0;
+      let maxCursorDiv = 0;
+
+      for (const el of measure.children) {
+        if (el.tag === 'attributes') {
+          const divVal = Number(getChildText(el, 'divisions'));
+          if (Number.isFinite(divVal) && divVal > 0) divisions = divVal;
+
+          const timeNode = getChild(el, 'time');
+          if (timeNode) {
+            const beatsVal = Number(getChildText(timeNode, 'beats'));
+            const beatType = Number(getChildText(timeNode, 'beat-type'));
+            if (Number.isFinite(beatsVal) && beatsVal > 0) {
+              beatsPerBar =
+                beatType === 8 && beatsVal % 3 === 0
+                  ? Math.max(2, Math.round(beatsVal / 2))
+                  : Math.max(1, Math.round(beatsVal));
+              if (partIdx === 0) globalBeatsPerBar = beatsPerBar;
+            }
+          }
+
+          const keyNode = getChild(el, 'key');
+          if (keyNode) {
+            const fifthsVal = Number(getChildText(keyNode, 'fifths'));
+            const mode = getChildText(keyNode, 'mode').toLowerCase();
+            if (Number.isFinite(fifthsVal)) {
+              const idx = Math.round(fifthsVal) + 7;
+              if (idx >= 0 && idx < 15) {
+                keyLabel = mode === 'minor' ? MINOR_KEY_NAMES[idx] : MAJOR_KEY_NAMES[idx];
+              }
+            }
+          }
+        } else if (el.tag === 'sound') {
+          const tempoVal = Number(el.attrs.tempo);
+          if (Number.isFinite(tempoVal) && tempoVal > 0) {
+            bpm = Math.max(40, Math.min(220, Math.round(tempoVal)));
+          }
+        } else if (el.tag === 'direction') {
+          const soundNode = getChild(el, 'sound');
+          const tempoVal = Number(soundNode?.attrs.tempo);
+          if (Number.isFinite(tempoVal) && tempoVal > 0) {
+            bpm = Math.max(40, Math.min(220, Math.round(tempoVal)));
+          } else {
+            const perMin = Number(
+              getChildText(getChild(getChild(el, 'direction-type'), 'metronome'), 'per-minute'),
+            );
+            if (Number.isFinite(perMin) && perMin > 0) {
+              bpm = Math.max(40, Math.min(220, Math.round(perMin)));
+            }
+          }
+        } else if (el.tag === 'backup') {
+          cursorDiv = Math.max(0, cursorDiv - (Number(getChildText(el, 'duration')) || 0));
+        } else if (el.tag === 'forward') {
+          cursorDiv += Number(getChildText(el, 'duration')) || 0;
+          maxCursorDiv = Math.max(maxCursorDiv, cursorDiv);
+        } else if (el.tag === 'note') {
+          if (getChild(el, 'grace')) continue;
+          const durDiv = Number(getChildText(el, 'duration')) || 0;
+          const isChord = Boolean(getChild(el, 'chord'));
+          const isRest = Boolean(getChild(el, 'rest'));
+          const staff = Number(getChildText(el, 'staff')) || 1;
+          if (staff >= 2) sawMultiStaff = true;
+
+          const noteStartDiv = isChord ? lastNoteStartDiv : cursorDiv;
+          if (!isChord) {
+            lastNoteStartDiv = cursorDiv;
+            cursorDiv += durDiv;
+            maxCursorDiv = Math.max(maxCursorDiv, cursorDiv);
+          }
+
+          if (isRest) continue;
+          const pitchNode = getChild(el, 'pitch');
+          if (!pitchNode) continue;
+
+          const step = getChildText(pitchNode, 'step').toUpperCase();
+          const stepPc = STEP_TO_PC[step];
+          const octave = Number(getChildText(pitchNode, 'octave'));
+          if (stepPc === undefined || !Number.isFinite(octave)) continue;
+
+          const alter = Number(getChildText(pitchNode, 'alter')) || 0;
+          const midi = clampToPlayableRange((octave + 1) * 12 + stepPc + Math.round(alter));
+          const durBeats = Math.max(0.15, durDiv / divisions);
+
+          const ties = getChildren(el, 'tie');
+          const hasTieStart = ties.some((t) => t.attrs.type === 'start');
+          const hasTieStop = ties.some((t) => t.attrs.type === 'stop');
+          const tieKey = `${partIdx}:${staff}:${midi}`;
+
+          if (hasTieStop && activeTies.has(tieKey)) {
+            activeTies.get(tieKey)!.durationBeats += durBeats;
+            if (!hasTieStart) activeTies.delete(tieKey);
+            continue;
+          }
+
+          const rawNote: RawXmlNote = {
+            midi,
+            startBeat: measureOriginBeats + noteStartDiv / divisions,
+            durationBeats: durBeats,
+            staff,
+            partIdx,
+          };
+          rawNotes.push(rawNote);
+          if (hasTieStart) activeTies.set(tieKey, rawNote);
+        }
+      }
+
+      measureOriginBeats += maxCursorDiv > 0 ? maxCursorDiv / divisions : beatsPerBar;
+    }
+  });
+
+  if (rawNotes.length === 0) {
+    throw new Error('No pitched notes found in this MusicXML score.');
+  }
+
+  const groupKey = (n: RawXmlNote) =>
+    sawMultiStaff ? `p${n.partIdx}:s${n.staff}` : `p${n.partIdx}`;
+
+  const stats = new Map<
+    string,
+    { partIdx: number; staff: number; count: number; sum: number; min: number; max: number }
+  >();
+  for (const n of rawNotes) {
+    const id = groupKey(n);
+    const cur = stats.get(id) ?? {
+      partIdx: n.partIdx,
+      staff: n.staff,
+      count: 0,
+      sum: 0,
+      min: n.midi,
+      max: n.midi,
+    };
+    cur.count += 1;
+    cur.sum += n.midi;
+    cur.min = Math.min(cur.min, n.midi);
+    cur.max = Math.max(cur.max, n.midi);
+    stats.set(id, cur);
+  }
+
+  const sortedGroups = Array.from(stats.entries())
+    .map(([id, s]) => ({ id, ...s, avg: s.sum / s.count }))
+    .sort((a, b) => (sawMultiStaff ? a.partIdx - b.partIdx || a.staff - b.staff : b.avg - a.avg));
+
+  const tracks: ScoreTrackInfo[] = sortedGroups.map((g, idx) => {
+    const partIdAttr = parts[g.partIdx]?.attrs.id ?? '';
+    const partLabel = partNameById.get(partIdAttr) || `Part ${g.partIdx + 1}`;
+    const name = sawMultiStaff
+      ? `${partLabel} — Staff ${g.staff} (${g.staff === 1 ? 'Treble' : 'Bass'})`
+      : partLabel;
+    const defaultHand: TrackHandAssignment = sawMultiStaff
+      ? g.staff === 1
+        ? 'rh'
+        : 'lh'
+      : sortedGroups.length === 1
+        ? 'rh'
+        : idx === 0
+          ? 'rh'
+          : idx === 1
+            ? 'lh'
+            : 'off';
+
+    return {
+      id: g.id,
+      name,
+      noteCount: g.count,
+      minMidi: g.min,
+      maxMidi: g.max,
+      avgMidi: Math.round(g.avg * 10) / 10,
+      defaultHand,
+    };
+  });
+
+  const minBeat = Math.min(...rawNotes.map((n) => n.startBeat));
+  const draftNotes: DraftRawNote[] = rawNotes.map((n) => ({
+    midi: n.midi,
+    startBeat: Math.round((n.startBeat - minBeat) * 100) / 100,
+    durationBeats: Math.max(0.15, Math.round(n.durationBeats * 100) / 100),
+    trackId: groupKey(n),
+  }));
+
+  const cleanFileName = fileName
+    .replace(/\.(musicxml|xml|mxl)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+
+  return {
+    sourceKind,
+    title: workTitle || movementTitle || cleanFileName || 'Imported Score',
+    composer,
+    keyLabel,
+    bpm,
+    beatsPerBar: globalBeatsPerBar,
+    tracks,
+    rawNotes: draftNotes,
+    trimmedCount: Math.max(0, draftNotes.length - MAX_NOTES),
   };
 }
 

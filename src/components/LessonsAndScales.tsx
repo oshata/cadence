@@ -26,6 +26,8 @@ interface LessonsAndScalesProps {
   onJumpToChord: (rootPc: number, qualityId: ChordQualityId) => void;
   onJumpToFlashcards: () => void;
   onInspectWeakChord: (rootPc: number, qualityId: ChordQualityId) => void;
+  trickySongPrompt?: { songId: string; title: string; startBar: number; endBar: number } | null;
+  onJumpToTrickySong?: (songId: string, startBar: number, endBar: number) => void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -41,6 +43,8 @@ export function LessonsAndScales({
   onJumpToChord,
   onJumpToFlashcards,
   onInspectWeakChord,
+  trickySongPrompt,
+  onJumpToTrickySong,
   onAnnounce,
 }: LessonsAndScalesProps) {
   const [subView, setSubView] = useState<LearnSubView>('lessons');
@@ -157,7 +161,10 @@ export function LessonsAndScales({
                 Next up: <strong>{recommendation.nextLesson.title}</strong> ({recommendation.nextLesson.track})
               </>
             ) : (
-              <strong>You completed all 14 lessons! Keep sharpening your chord recall and improvisation.</strong>
+              <strong>
+                You completed all {LESSONS.length} lessons! Keep sharpening your chord recall and
+                improvisation.
+              </strong>
             )}
           </p>
         </div>
@@ -192,6 +199,22 @@ export function LessonsAndScales({
               }
             >
               Focus: {recommendation.weakestCard.symbol}
+            </button>
+          )}
+          {trickySongPrompt && onJumpToTrickySong && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                onJumpToTrickySong(
+                  trickySongPrompt.songId,
+                  trickySongPrompt.startBar,
+                  trickySongPrompt.endBar,
+                )
+              }
+            >
+              Drill Tricky Bars: {trickySongPrompt.title} (B{trickySongPrompt.startBar}–B
+              {trickySongPrompt.endBar})
             </button>
           )}
         </div>
