@@ -28,6 +28,7 @@ class PianoEngine {
   private ctx: AudioContext | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
@@ -69,12 +70,23 @@ class PianoEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
 
+      this.analyser = this.ctx.createAnalyser ? this.ctx.createAnalyser() : null;
+      if (this.analyser) {
+        this.analyser.fftSize = 64;
+        this.analyser.smoothingTimeConstant = 0.8;
+      }
+
       this.compressor.connect(this.dryGain);
       this.compressor.connect(this.reverbNode);
       this.reverbNode.connect(this.wetGain);
       this.dryGain.connect(this.masterGain);
       this.wetGain.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
+      if (this.analyser) {
+        this.masterGain.connect(this.analyser);
+        this.analyser.connect(this.ctx.destination);
+      } else {
+        this.masterGain.connect(this.ctx.destination);
+      }
 
       this.noiseBuffer = this.createHammerNoiseBuffer(this.ctx);
       this.applyPresetMix();
@@ -187,6 +199,18 @@ class PianoEngine {
 
   public isRecording(): boolean {
     return this.recorder.isRecording();
+  }
+
+  public getMasterOutput(): { ctx: AudioContext; destination: GainNode } | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return null;
+    return { ctx, destination: this.masterGain };
+  }
+
+  public getFrequencyData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser || !this.ctx || this.ctx.state !== 'running') return false;
+    this.analyser.getByteFrequencyData(target);
+    return true;
   }
 
   public setSynthEnabled(enabled: boolean): void {

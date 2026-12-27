@@ -3,6 +3,7 @@ export type CompingPatternId =
   | 'ballad'
   | 'alberti'
   | 'crystal-rpg'
+  | 'synthwave'
   | 'bossa'
   | 'waltz'
   | 'walking';
@@ -51,6 +52,13 @@ export const COMPING_PATTERNS: readonly CompingPatternDef[] = [
     feel: '4/4',
     beatsPerBar: 4,
     description: 'Sweeping upward-and-downward sparkling arpeggios inspired by 16-bit fantasy preludes.',
+  },
+  {
+    id: 'synthwave',
+    label: 'Synthwave Pulse',
+    feel: '4/4',
+    beatsPerBar: 4,
+    description: 'Driving 80s neon 16th-note arpeggios anchored by a pulsing octave bass.',
   },
   {
     id: 'bossa',
@@ -154,6 +162,29 @@ export function generateCompingEvents(
         velocity: i % 4 === 0 ? 0.78 : 0.6,
       });
     }
+  } else if (patternId === 'synthwave') {
+    const bassOct = bassMidi + 12 <= 60 ? bassMidi + 12 : bassMidi;
+    const eighthSteps = Math.max(2, Math.floor(beats * 2));
+    for (let i = 0; i < eighthSteps; i++) {
+      ev.push({
+        beatOffset: i * 0.5,
+        durationBeats: 0.4,
+        midis: [i % 2 === 0 ? bassMidi : bassOct],
+        hand: 'lh',
+        velocity: i % 2 === 0 ? 0.78 : 0.62,
+      });
+    }
+    const arp = [...sortedRh];
+    const sixteenthSteps = Math.max(4, Math.floor(beats * 4));
+    for (let i = 0; i < sixteenthSteps; i++) {
+      ev.push({
+        beatOffset: i * 0.25,
+        durationBeats: 0.22,
+        midis: [arp[i % arp.length]],
+        hand: 'rh',
+        velocity: i % 4 === 0 ? 0.8 : 0.58,
+      });
+    }
   } else if (patternId === 'bossa') {
     ev.push({ beatOffset: 0, durationBeats: 1.4, midis: [bassMidi], hand: 'lh', velocity: 0.74 });
     if (beats >= 3) {
@@ -223,4 +254,91 @@ export function evaluateTimingOffset(offsetMs: number): TimingFeedback {
     return { rating: 'early', offsetMs: rounded, label: `Early (${rounded}ms)` };
   }
   return { rating: 'late', offsetMs: rounded, label: `Late (+${rounded}ms)` };
+}
+
+export interface ProgressionSongStepInput {
+  symbol: string;
+  bassMidi: number;
+  rhMidis: readonly number[];
+  beats: number;
+}
+
+/**
+ * Converts a resolved chord progression or lead sheet + accompaniment pattern
+ * into a beat-by-beat playable SongDef for the Falling Notes & Sheet Music Studio.
+ */
+export function progressionToSongDef(params: {
+  title: string;
+  keyLabel: string;
+  bpm: number;
+  patternId: CompingPatternId;
+  steps: readonly ProgressionSongStepInput[];
+}): {
+  id: string;
+  title: string;
+  composer: string;
+  keyLabel: string;
+  level: 'Beginner' | 'Intermediate';
+  bpm: number;
+  beatsPerBar: number;
+  totalBeats: number;
+  notes: {
+    midi: number;
+    startBeat: number;
+    durationBeats: number;
+    hand: 'rh' | 'lh';
+    label?: string;
+  }[];
+} {
+  const patternDef = COMPING_PATTERNS.find((p) => p.id === params.patternId) ?? COMPING_PATTERNS[0];
+  const notes: {
+    midi: number;
+    startBeat: number;
+    durationBeats: number;
+    hand: 'rh' | 'lh';
+    label?: string;
+  }[] = [];
+
+  let cursorBeat = 0;
+  for (let i = 0; i < params.steps.length; i++) {
+    const step = params.steps[i];
+    const nextStep = params.steps[(i + 1) % params.steps.length];
+    const beats = Math.max(1, step.beats);
+    const events = generateCompingEvents(
+      step.bassMidi,
+      step.rhMidis,
+      nextStep.bassMidi,
+      params.patternId,
+      beats,
+    );
+
+    let taggedStep = false;
+    for (const ev of events) {
+      for (const midi of ev.midis) {
+        notes.push({
+          midi,
+          startBeat: Math.round((cursorBeat + ev.beatOffset) * 1000) / 1000,
+          durationBeats: Math.max(0.2, Math.round(ev.durationBeats * 1000) / 1000),
+          hand: ev.hand,
+          ...(taggedStep ? {} : { label: step.symbol }),
+        });
+        taggedStep = true;
+      }
+    }
+    cursorBeat += beats;
+  }
+
+  notes.sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi);
+
+  return {
+    id: `imported-pattern-${Date.now()}`,
+    title: `${params.title} (${patternDef.label})`,
+    composer: `${patternDef.label} Coach`,
+    keyLabel: params.keyLabel,
+    level: params.patternId === 'block' || params.patternId === 'ballad' ? 'Beginner' : 'Intermediate',
+    bpm: Math.max(50, Math.min(180, Math.round(params.bpm))),
+    beatsPerBar: patternDef.beatsPerBar,
+    totalBeats: Math.max(4, cursorBeat),
+    notes,
+  };
 }

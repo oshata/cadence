@@ -32,12 +32,26 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-chords-light.png`, fullPage: true });
 
-    // Switch to Progressions -> Lead Sheets -> verify parsed JRPG chart
+    // Switch to Progressions -> verify Accompaniment Pattern Coach -> Lead Sheets -> verify parsed JRPG chart
     await page.getByRole('tab', { name: 'Progressions' }).click();
+    await expect(page.getByRole('button', { name: /Practice Pattern in Songs/ })).toBeVisible();
+    await page.locator('#comping-select').selectOption('synthwave');
     await page.getByRole('button', { name: 'Lead Sheets' }).click();
     await expect(page.getByText('Interactive Lead Sheet')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Practice Pattern in Songs/ })).toBeVisible();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
+
+    // Verify Phrase Looper / MIDI Riff Composer with title & Count-in toggle
+    await page.getByRole('button', { name: 'Phrase Looper' }).click();
+    await expect(page.getByText('MIDI Riff Composer & Phrase Looper')).toBeVisible();
+    await expect(page.locator('#riff-title-input')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Count-in On' })).toBeVisible();
+
+    // Switch back to Progressions Presets and test 1-click Practice Pattern in Songs
+    await page.getByRole('button', { name: /Presets & Saved/ }).click();
+    await page.getByRole('button', { name: /Practice Pattern in Songs/ }).click();
+    await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
 
     // Switch to Songs -> filter JRPG Etudes -> verify new FF/CT/CC etudes & A-B Loop
     await page.getByRole('tab', { name: 'Songs' }).click();
@@ -82,10 +96,13 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-focus.png`, fullPage: true });
     await page.getByRole('button', { name: 'Exit Focus' }).click();
 
-    // Verify HUD Controls popover opens cleanly
+    // Verify HUD Controls popover opens cleanly with Backing Groove & Visualizer toggle
     await page.getByRole('button', { name: /Controls/ }).click();
     await expect(page.locator('#hud-controls-popover')).toBeVisible();
+    await expect(page.locator('#hud-groove-select')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Visualizer/ })).toBeVisible();
     await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByLabel('Ambient audio visualizer')).toBeVisible();
 
     // Verify "Open Chords in Lead Sheets" transfers harmony cleanly and switch back to Songs
     await page.getByRole('button', { name: 'Open Chords in Lead Sheets' }).click();
@@ -122,10 +139,12 @@ test.describe('Cadence E2E & Visual QA', () => {
     await expect(page.getByRole('button', { name: /Chrono Cross 6\/8 Celtic Dorian/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /FF-Style Descending Bass Ballads/ })).toBeVisible();
 
-    // Switch to Practice -> Read Phrases -> verify PhraseStaff SVG
+    // Switch to Practice -> Read Phrases -> verify PhraseStaff SVG, Grand Staff & Progressive Tiers
     await page.getByRole('tab', { name: 'Practice' }).click();
     await page.getByRole('button', { name: 'Read Phrases' }).click();
     await expect(page.locator('svg.phrase-staff-svg')).toBeVisible();
+    await page.locator('#phrase-tier-select').selectOption('jrpg');
+    await page.locator('#phrase-clef-select').selectOption('grand');
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-practice-phrases.png`, fullPage: true });
 

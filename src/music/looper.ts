@@ -1,3 +1,4 @@
+import { analyzeSongHarmony } from './songAnalysis';
 import type { SongDef, SongNoteEvent } from './songs';
 
 export interface RecordedNote {
@@ -10,6 +11,13 @@ export interface RecordedNote {
 }
 
 export type QuantizeGrid = 0 | 2 | 4; // 0 = off, 2 = 1/8 note, 4 = 1/16 note
+
+export interface RiffSummary {
+  keyLabel: string;
+  detectedChords: { bar: number; symbol: string; roman: string }[];
+  noteCount: number;
+  barCount: number;
+}
 
 export function quantizeBeat(beat: number, grid: QuantizeGrid, loopBeats: number): number {
   const wrapped = ((beat % loopBeats) + loopBeats) % loopBeats;
@@ -105,29 +113,86 @@ export function buildMidiFileFromLoop(
   return new Uint8Array([...header, ...trackData]);
 }
 
+export function detectRiffSummary(
+  notes: readonly RecordedNote[],
+  loopBeats: number,
+  bpm = 96,
+): RiffSummary {
+  const safeBeats = Math.max(4, loopBeats);
+  const barCount = Math.max(1, Math.ceil(safeBeats / 4));
+  if (notes.length === 0) {
+    return {
+      keyLabel: 'C Major',
+      detectedChords: [],
+      noteCount: 0,
+      barCount,
+    };
+  }
+  const tempSong: SongDef = {
+    id: 'temp-riff-analysis',
+    title: 'Riff',
+    composer: 'My Riff',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: Math.round(bpm),
+    beatsPerBar: 4,
+    totalBeats: safeBeats,
+    notes: notes.map((n) => ({
+      midi: n.midi,
+      startBeat: n.startBeat,
+      durationBeats: Math.max(0.2, n.durationBeats),
+      hand: n.midi >= 60 ? 'rh' : 'lh',
+    })),
+  };
+  const analysis = analyzeSongHarmony(tempSong);
+  return {
+    keyLabel: analysis.keyLabel || 'C Major',
+    detectedChords: analysis.bars.map((b) => ({
+      bar: b.bar,
+      symbol: b.symbol,
+      roman: b.roman,
+    })),
+    noteCount: notes.length,
+    barCount,
+  };
+}
+
 export function recordedNotesToSongDef(
   notes: readonly RecordedNote[],
   bpm: number,
   loopBeats: number,
-  title = 'Recorded Loop',
+  title = 'Recorded Riff',
 ): SongDef {
+  const safeTitle = title.trim() || 'Recorded Riff';
+  const safeBeats = Math.max(4, loopBeats);
+  const summary = detectRiffSummary(notes, safeBeats, bpm);
+  const barChordMap = new Map(summary.detectedChords.map((c) => [c.bar, c.symbol]));
+  const taggedBars = new Set<number>();
+
   const songNotes: SongNoteEvent[] = [...notes]
     .sort((a, b) => a.startBeat - b.startBeat || a.midi - b.midi)
-    .map((n) => ({
-      midi: Math.max(48, Math.min(84, n.midi)),
-      startBeat: n.startBeat,
-      durationBeats: Math.max(0.2, n.durationBeats),
-      hand: n.midi >= 60 ? 'rh' : 'lh',
-    }));
+    .map((n) => {
+      const bar = Math.floor(n.startBeat / 4) + 1;
+      const chordSymbol = !taggedBars.has(bar) ? barChordMap.get(bar) : undefined;
+      if (chordSymbol) taggedBars.add(bar);
+      return {
+        midi: Math.max(36, Math.min(96, n.midi)),
+        startBeat: n.startBeat,
+        durationBeats: Math.max(0.2, n.durationBeats),
+        hand: n.midi >= 60 ? 'rh' : 'lh',
+        ...(chordSymbol ? { label: chordSymbol } : {}),
+      };
+    });
 
   return {
     id: `imported-loop-${Date.now()}`,
-    title,
-    composer: 'My Loop',
-    keyLabel: 'Custom',
+    title: safeTitle,
+    composer: 'My Riff',
+    keyLabel: summary.keyLabel,
     level: 'Beginner',
     bpm: Math.round(bpm),
-    totalBeats: Math.max(4, loopBeats),
+    beatsPerBar: 4,
+    totalBeats: safeBeats,
     notes: songNotes,
   };
 }

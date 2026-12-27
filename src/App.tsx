@@ -8,6 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { grooveEngine, type GroovePresetId } from './audio/grooveEngine';
 import { pianoEngine, type PianoPreset } from './audio/pianoEngine';
 import { useMidiController } from './audio/midiController';
 import { ChordExplorer } from './components/ChordExplorer';
@@ -22,6 +23,7 @@ import { LiveHud } from './components/LiveHud';
 import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
 import type { LiveNoteEvent } from './components/PhraseLooper';
 import { SettingsDialog } from './components/SettingsDialog';
+import { VaporwaveVisualizer } from './components/VaporwaveVisualizer';
 import { useKeyboardInput } from './hooks/useKeyboardInput';
 import {
   sanitizePersistedState,
@@ -53,6 +55,7 @@ import {
   getSongTotalBars,
   type HandFilter,
 } from './music/songs';
+import type { SongTakeReview } from './music/takeReview';
 import {
   formatMidiSimple,
   normalizePc,
@@ -137,6 +140,15 @@ export function App() {
   const [progressionKeyPc, setProgressionKeyPc] = useState(0);
   const [incomingLeadSheet, setIncomingLeadSheet] = useState<IncomingLeadSheet | null>(null);
   const leadSheetSeqRef = useRef(0);
+  const [incomingLooperSeq, setIncomingLooperSeq] = useState(0);
+
+  // Backing Groove & Post-Take Review state
+  const [groovePreset, setGroovePreset] = useState<GroovePresetId>('vaporwave');
+  const [grooveBpm, setGrooveBpm] = useState(92);
+  const [groovePlaying, setGroovePlaying] = useState(false);
+  const [takeReview, setTakeReview] = useState<SongTakeReview | null>(null);
+  const [isReplayingTake, setIsReplayingTake] = useState(false);
+  const replayTimersRef = useRef<number[]>([]);
 
   // Secondary tab highlights
   const [activeProgStep, setActiveProgStep] = useState<ResolvedProgressionStep | null>(null);
@@ -257,6 +269,9 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      grooveEngine.stop();
+      for (const id of replayTimersRef.current) window.clearTimeout(id);
+      replayTimersRef.current = [];
       if (graceTimerRef.current !== null) {
         window.clearTimeout(graceTimerRef.current);
       }
@@ -415,14 +430,98 @@ export function App() {
     setChordInversion(0);
   }, []);
 
+  const stopTakeReplay = useCallback(() => {
+    for (const id of replayTimersRef.current) window.clearTimeout(id);
+    replayTimersRef.current = [];
+    setIsReplayingTake(false);
+    pianoEngine.releaseAll();
+    setPlaybackNotes([]);
+  }, [setPlaybackNotes]);
+
+  const handleReplayTake = useCallback(
+    (review: SongTakeReview) => {
+      stopTakeReplay();
+      if (review.capturedNotes.length === 0) return;
+      setIsReplayingTake(true);
+      const effectiveBpm = Math.max(40, review.bpm * review.tempoScale);
+      const msPerBeat = 60000 / effectiveBpm;
+      const minBeat = Math.min(...review.capturedNotes.map((n) => n.startBeat));
+      const activeSet = new Set<number>();
+      let maxEndMs = 0;
+
+      for (const note of review.capturedNotes) {
+        const startMs = Math.max(0, Math.round((note.startBeat - minBeat) * msPerBeat));
+        const durMs = Math.max(120, Math.round(note.durationBeats * msPerBeat));
+        const endMs = startMs + durMs;
+        if (endMs > maxEndMs) maxEndMs = endMs;
+
+        const tOn = window.setTimeout(() => {
+          pianoEngine.noteOn(note.midi, note.velocity);
+          activeSet.add(note.midi);
+          setPlaybackNotes(Array.from(activeSet));
+        }, startMs);
+        const tOff = window.setTimeout(() => {
+          pianoEngine.noteOff(note.midi);
+          activeSet.delete(note.midi);
+          setPlaybackNotes(Array.from(activeSet));
+        }, endMs);
+        replayTimersRef.current.push(tOn, tOff);
+      }
+
+      const tDone = window.setTimeout(() => {
+        setIsReplayingTake(false);
+        setPlaybackNotes([]);
+      }, maxEndMs + 120);
+      replayTimersRef.current.push(tDone);
+      announce(`Replaying your ${review.songTitle} take`);
+    },
+    [announce, setPlaybackNotes, stopTakeReplay],
+  );
+
+  const handleGroovePresetChange = useCallback(
+    (next: GroovePresetId) => {
+      setGroovePreset(next);
+      grooveEngine.setPreset(next);
+      if (next === 'off') {
+        grooveEngine.stop();
+        setGroovePlaying(false);
+      } else if (groovePlaying) {
+        grooveEngine.start(next, grooveBpm);
+      }
+    },
+    [grooveBpm, groovePlaying],
+  );
+
+  const handleGrooveBpmChange = useCallback((nextBpm: number) => {
+    setGrooveBpm(nextBpm);
+    grooveEngine.setBpm(nextBpm);
+  }, []);
+
+  const handleToggleGroovePlay = useCallback(() => {
+    if (groovePlaying) {
+      grooveEngine.stop();
+      setGroovePlaying(false);
+      announce('Backing groove stopped');
+      return;
+    }
+    const targetPreset = groovePreset === 'off' ? 'vaporwave' : groovePreset;
+    if (groovePreset === 'off') setGroovePreset(targetPreset);
+    grooveEngine.start(targetPreset, grooveBpm);
+    setGroovePlaying(true);
+    announce(`Playing ${targetPreset} backing groove at ${grooveBpm} BPM`);
+  }, [announce, grooveBpm, groovePlaying, groovePreset]);
+
   const handleStopSound = useCallback(() => {
+    grooveEngine.stop();
+    setGroovePlaying(false);
+    stopTakeReplay();
     pianoEngine.releaseAll();
     sourcesRef.current.playback.clear();
     rebuildActiveNotes();
     setSustainDown(false);
     pianoEngine.setSustain(false);
     setSongSession((prev) => ({ ...prev, isPlaying: false }));
-  }, [rebuildActiveNotes]);
+  }, [rebuildActiveNotes, stopTakeReplay]);
 
   const handleHighlightProgStep = useCallback((step: ResolvedProgressionStep | null) => {
     setActiveProgStep(step);
@@ -862,6 +961,7 @@ export function App() {
                   lastNoteEvent={lastNoteEvent}
                   initialKeyRootPc={progressionKeyPc}
                   incomingLeadSheet={incomingLeadSheet}
+                  incomingLooperSeq={incomingLooperSeq}
                   customProgressions={progress.customProgressions}
               metronomeEnabled={progress.metronomeEnabled}
               onToggleMetronome={() =>
@@ -1056,6 +1156,19 @@ export function App() {
                 setSongRestartToken((t) => t + 1);
               }}
               onToggleFocusMode={() => setFocusMode((v) => !v)}
+              takeReview={takeReview}
+              isReplayingTake={isReplayingTake}
+              onReplayTake={handleReplayTake}
+              onStopReplayTake={stopTakeReplay}
+              onDismissTakeReview={() => {
+                stopTakeReplay();
+                setTakeReview(null);
+              }}
+              onRecordNewRiff={() => {
+                handleStopSound();
+                setIncomingLooperSeq((n) => n + 1);
+                setActiveTab('progressions');
+              }}
             />
           )}
 
@@ -1159,6 +1272,10 @@ export function App() {
             volume={progress.volume}
             muted={muted}
             typingEnabled={progress.typingEnabled}
+            visualizerEnabled={progress.visualizerEnabled}
+            groovePreset={groovePreset}
+            grooveBpm={grooveBpm}
+            groovePlaying={groovePlaying}
             midiStatus={midi.status}
             bleStatus={midi.bleStatus}
             bleDeviceName={midi.bleDeviceName}
@@ -1184,6 +1301,12 @@ export function App() {
             onToggleMute={() => setMuted((m) => !m)}
             onStopSound={handleStopSound}
             onToggleTyping={() => updatePreference('typingEnabled', !progress.typingEnabled)}
+            onToggleVisualizer={() =>
+              updatePreference('visualizerEnabled', !progress.visualizerEnabled)
+            }
+            onGroovePresetChange={handleGroovePresetChange}
+            onGrooveBpmChange={handleGrooveBpmChange}
+            onToggleGroovePlay={handleToggleGroovePlay}
             onOpenMidi={openSettings}
           />
 
@@ -1196,6 +1319,16 @@ export function App() {
             showFingering={progress.showFingering}
             typingBaseMidi={typingBaseMidi}
             typingEnabled={progress.typingEnabled}
+            visualizerSlot={
+              <VaporwaveVisualizer
+                activeNotes={activeNotes}
+                grooveActive={groovePlaying}
+                visible={progress.visualizerEnabled}
+                onToggleVisible={() =>
+                  updatePreference('visualizerEnabled', !progress.visualizerEnabled)
+                }
+              />
+            }
             topSlot={
               activeTab === 'songs' ? (
                 <Suspense fallback={<div className="falling-notes-wrap" />}>
@@ -1217,10 +1350,12 @@ export function App() {
                     activeNotes={activeNotes}
                     practiceNotes={practiceNotes}
                     lastPressedMidi={lastPressedMidi}
+                    lastNoteEvent={lastNoteEvent}
                     onSmartFitInfo={setSmartFitFoldedCount}
                     onLoopPassComplete={handleLoopPassComplete}
                     onConsumeRolledNotes={consumeRolledNotes}
                     onSongMasteryRecorded={recordSongMastery}
+                    onTakeReviewReady={setTakeReview}
                     onProgressUpdate={handleSongProgress}
                     onPlaybackNotesChange={setPlaybackNotes}
                     onFinished={handleSongFinished}

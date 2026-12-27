@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import {
   buildMidiFileFromLoop,
+  detectRiffSummary,
   quantizeBeat,
   recordedNotesToSongDef,
   type QuantizeGrid,
@@ -35,15 +36,19 @@ export function PhraseLooper({
   onPracticeAsSong,
   onAnnounce,
 }: PhraseLooperProps) {
+  const [riffTitle, setRiffTitle] = useState('My Vaporwave Riff');
   const [bars, setBars] = useState(4);
   const [quantize, setQuantize] = useState<QuantizeGrid>(2);
+  const [countInEnabled, setCountInEnabled] = useState(true);
+  const [countInRemaining, setCountInRemaining] = useState(0);
   const [notes, setNotes] = useState<RecordedNote[]>([]);
-  const [status, setStatus] = useState<'stopped' | 'playing' | 'recording'>('stopped');
+  const [status, setStatus] = useState<'stopped' | 'count-in' | 'playing' | 'recording'>('stopped');
   const [playheadBeat, setPlayheadBeat] = useState(0);
   const [takeCounter, setTakeCounter] = useState(1);
 
   const loopBeats = bars * 4;
   const rafRef = useRef(0);
+  const countInTimerRef = useRef<number | null>(null);
   const lastSeqRef = useRef(0);
   const loopBeatRef = useRef(0);
   const activeHeldRef = useRef<Map<number, { startBeat: number; velocity: number }>>(new Map());
@@ -65,6 +70,19 @@ export function PhraseLooper({
   statusRef.current = status;
   takeRef.current = takeCounter;
 
+  const riffSummary = useMemo(
+    () => detectRiffSummary(notes, loopBeats, bpm),
+    [notes, loopBeats, bpm],
+  );
+
+  const clearCountIn = () => {
+    if (countInTimerRef.current !== null) {
+      window.clearTimeout(countInTimerRef.current);
+      countInTimerRef.current = null;
+    }
+    setCountInRemaining(0);
+  };
+
   const stopSounding = () => {
     for (const midi of soundingIdsRef.current.values()) {
       pianoEngine.noteOff(midi);
@@ -75,6 +93,7 @@ export function PhraseLooper({
 
   useEffect(() => {
     return () => {
+      clearCountIn();
       window.cancelAnimationFrame(rafRef.current);
       stopSounding();
     };
@@ -116,7 +135,7 @@ export function PhraseLooper({
 
   // Transport loop
   useEffect(() => {
-    if (status === 'stopped') {
+    if (status === 'stopped' || status === 'count-in') {
       window.cancelAnimationFrame(rafRef.current);
       stopSounding();
       activeHeldRef.current.clear();
@@ -179,9 +198,43 @@ export function PhraseLooper({
   }, [status]);
 
   const toggleRecord = () => {
+    if (status === 'count-in') {
+      clearCountIn();
+      setStatus('stopped');
+      onAnnounce('Cancelled count-in');
+      return;
+    }
     if (status === 'recording') {
       setStatus('playing');
       onAnnounce('Stopped recording, continuing loop playback');
+      return;
+    }
+
+    const startRecordingNow = () => {
+      loopBeatRef.current = 0;
+      setPlayheadBeat(0);
+      setTakeCounter((t) => t + 1);
+      setStatus('recording');
+      onAnnounce('Recording MIDI riff now');
+    };
+
+    if (status === 'stopped' && countInEnabled) {
+      setStatus('count-in');
+      const beatMs = 60000 / bpmRef.current;
+      let rem = 4;
+      const stepCount = () => {
+        if (rem <= 0) {
+          clearCountIn();
+          startRecordingNow();
+          return;
+        }
+        setCountInRemaining(rem);
+        pianoEngine.playMetronomeClick(rem === 4);
+        rem -= 1;
+        countInTimerRef.current = window.setTimeout(stepCount, beatMs);
+      };
+      stepCount();
+      onAnnounce('Count-in started: 4 beats');
     } else {
       if (status === 'stopped') {
         loopBeatRef.current = 0;
@@ -194,6 +247,7 @@ export function PhraseLooper({
   };
 
   const togglePlay = () => {
+    clearCountIn();
     if (status !== 'stopped') {
       setStatus('stopped');
     } else {
@@ -212,15 +266,16 @@ export function PhraseLooper({
 
   const exportMidi = () => {
     if (notes.length === 0) return;
-    const bytes = buildMidiFileFromLoop(notes, bpm, 'Cadence Loop');
+    const safeName = (riffTitle.trim() || 'Cadence Riff').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const bytes = buildMidiFileFromLoop(notes, bpm, riffTitle.trim() || 'Cadence Riff');
     const blob = new Blob([bytes as unknown as BlobPart], { type: 'audio/midi' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cadence-loop-${bpm}bpm.mid`;
+    a.download = `${safeName}-${bpm}bpm.mid`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onAnnounce('Exported loop as .mid file');
+    onAnnounce('Exported riff as .mid file');
   };
 
   const { minMidi, maxMidi } = useMemo(() => {
@@ -238,21 +293,25 @@ export function PhraseLooper({
       <div className="controls-row" style={{ justifyContent: 'space-between' }}>
         <div>
           <h2 className="chord-title-lg" style={{ fontSize: '1.35rem' }}>
-            Phrase Looper &amp; Recorder
+            MIDI Riff Composer &amp; Phrase Looper
           </h2>
           <p className="muted" style={{ fontSize: '0.82rem' }}>
-            Record chords from your FM-1 or keyboard, loop them to jam scales over, or export as{' '}
-            <code>.mid</code>.
+            Record an idea from your M-VAVE FM-1 or keyboard with count-in &amp; chord detection,
+            save directly into <strong>Songs</strong>, or export as <code>.mid</code>.
           </p>
         </div>
         <div className="controls-row">
           <button
             type="button"
-            className={`btn btn-sm ${status === 'recording' ? 'btn-danger' : 'btn-primary'}`}
-            aria-pressed={status === 'recording'}
+            className={`btn btn-sm ${status === 'recording' || status === 'count-in' ? 'btn-danger' : 'btn-primary'}`}
+            aria-pressed={status === 'recording' || status === 'count-in'}
             onClick={toggleRecord}
           >
-            {status === 'recording' ? '■ Stop Rec' : '● Record / Overdub'}
+            {status === 'count-in'
+              ? `Count-in: ${countInRemaining}…`
+              : status === 'recording'
+                ? '■ Stop Rec'
+                : '● Record / Overdub'}
           </button>
           <button
             type="button"
@@ -266,6 +325,19 @@ export function PhraseLooper({
       </div>
 
       <div className="controls-row">
+        <label className="control-field" htmlFor="riff-title-input" style={{ flex: '1 1 180px' }}>
+          <span>Title</span>
+          <input
+            id="riff-title-input"
+            type="text"
+            className="text-input"
+            value={riffTitle}
+            onChange={(e) => setRiffTitle(e.target.value)}
+            maxLength={44}
+            placeholder="My Vaporwave Riff"
+          />
+        </label>
+
         <label className="control-field" htmlFor="loop-bars">
           <span>Bars</span>
           <select
@@ -296,6 +368,15 @@ export function PhraseLooper({
         <button
           type="button"
           className="btn btn-sm btn-toggle"
+          aria-pressed={countInEnabled}
+          onClick={() => setCountInEnabled((v) => !v)}
+        >
+          Count-in {countInEnabled ? 'On' : 'Off'}
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-toggle"
           aria-pressed={metronomeEnabled}
           onClick={onToggleMetronome}
         >
@@ -315,6 +396,7 @@ export function PhraseLooper({
           className="btn btn-sm btn-danger"
           disabled={notes.length === 0}
           onClick={() => {
+            clearCountIn();
             setStatus('stopped');
             setNotes([]);
           }}
@@ -358,7 +440,7 @@ export function PhraseLooper({
           );
         })}
         {/* Playhead */}
-        {status !== 'stopped' && (
+        {(status === 'playing' || status === 'recording') && (
           <line
             x1={(playheadBeat / loopBeats) * 600}
             y1={0}
@@ -369,18 +451,32 @@ export function PhraseLooper({
         )}
       </svg>
 
+      {riffSummary.detectedChords.length > 0 && (
+        <div className="harmony-bar-pills" aria-label="Auto-detected riff chords">
+          <span className="note-pill is-root">Key: {riffSummary.keyLabel}</span>
+          {riffSummary.detectedChords.map((c) => (
+            <span key={`rc-${c.bar}`} className="note-pill is-chord">
+              B{c.bar}: <strong>{c.symbol}</strong> ({c.roman})
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="controls-row" style={{ justifyContent: 'space-between' }}>
         <span className="muted" style={{ fontSize: '0.8rem' }}>
           {notes.length} note{notes.length === 1 ? '' : 's'} recorded · {bpm} BPM
+          {notes.length > 0 ? ` · ${riffSummary.keyLabel}` : ''}
         </span>
         <div className="controls-row">
           <button
             type="button"
-            className="btn btn-sm btn-secondary"
+            className="btn btn-sm btn-primary"
             disabled={notes.length === 0}
-            onClick={() => onPracticeAsSong(recordedNotesToSongDef(notes, bpm, loopBeats))}
+            onClick={() =>
+              onPracticeAsSong(recordedNotesToSongDef(notes, bpm, loopBeats, riffTitle))
+            }
           >
-            Practice in Songs
+            Save &amp; Practice in Songs →
           </button>
           <button
             type="button"

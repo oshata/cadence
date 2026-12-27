@@ -11,8 +11,8 @@ import { SONGS } from '../songs';
 import { normalizePc } from '../theory';
 
 describe('comping patterns & timing feedback', () => {
-  it('generates sorted accompaniment events for all 7 patterns', () => {
-    expect(COMPING_PATTERNS.length).toBe(7);
+  it('generates sorted accompaniment events for all 8 patterns', () => {
+    expect(COMPING_PATTERNS.length).toBe(8);
     for (const p of COMPING_PATTERNS) {
       const events = generateCompingEvents(48, [60, 64, 67], 55, p.id, p.beatsPerBar);
       expect(events.length).toBeGreaterThan(0);

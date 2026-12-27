@@ -24,6 +24,7 @@ interface PianoKeyboardProps {
   showFingering: boolean;
   typingBaseMidi: number;
   typingEnabled: boolean;
+  visualizerSlot?: ReactNode;
   topSlot?: ReactNode;
   onNoteOn: (midi: number, source: 'pointer') => void;
   onNoteOff: (midi: number, source: 'pointer') => void;
@@ -38,6 +39,7 @@ export function PianoKeyboard({
   showFingering,
   typingBaseMidi,
   typingEnabled,
+  visualizerSlot,
   topSlot,
   onNoteOn,
   onNoteOff,
@@ -239,6 +241,7 @@ export function PianoKeyboard({
           </span>
         </div>
       </div>
+      {visualizerSlot}
       <div className="piano-scroller">
         <div className="piano-stage-track" style={trackStyle}>
           {topSlot}

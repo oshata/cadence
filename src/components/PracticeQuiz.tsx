@@ -23,9 +23,13 @@ import {
 } from '../music/srs';
 import {
   SIGHT_PHRASE_KEYS,
+  SIGHT_TIERS,
+  computeSightReadingStats,
   generateSightReadingPhrase,
+  type SightClefMode,
   type SightPhrase,
   type SightPhraseKeyId,
+  type SightTierId,
 } from '../music/sightReading';
 import {
   buildChordVoicing,
@@ -87,13 +91,18 @@ export function PracticeQuiz({
 
   // Sight-reading phrase trainer state
   const [phraseKeyId, setPhraseKeyId] = useState<SightPhraseKeyId>('C');
-  const [phraseClef, setPhraseClef] = useState<'treble' | 'bass'>('treble');
+  const [phraseClef, setPhraseClef] = useState<SightClefMode>('treble');
+  const [phraseTier, setPhraseTier] = useState<SightTierId>('intervals');
   const [phraseLength, setPhraseLength] = useState(6);
   const [phrase, setPhrase] = useState<SightPhrase>(() =>
-    generateSightReadingPhrase('C', 'treble', 6),
+    generateSightReadingPhrase('C', 'treble', 6, Math.random, 'intervals'),
   );
   const [phraseCursor, setPhraseCursor] = useState(0);
   const [phraseHint, setPhraseHint] = useState(false);
+  const [phraseWrongMidi, setPhraseWrongMidi] = useState<number | null>(null);
+  const [phraseReactions, setPhraseReactions] = useState<number[]>([]);
+  const [phraseMistakes, setPhraseMistakes] = useState(0);
+  const phrasePromptAtRef = useRef<number>(Date.now());
   const phraseDoneRef = useRef(false);
 
   const lastHandledSeqRef = useRef(0);
@@ -319,6 +328,11 @@ export function PracticeQuiz({
     const target = phrase.notes[phraseCursor];
     if (!target) return;
     if (lastPressedMidi.midi === target.midi) {
+      const now = Date.now();
+      const reactionMs = Math.max(80, Math.min(12000, now - phrasePromptAtRef.current));
+      phrasePromptAtRef.current = now;
+      setPhraseReactions((prev) => [...prev, reactionMs]);
+      setPhraseWrongMidi(null);
       const nextCursor = phraseCursor + 1;
       setPhraseCursor(nextCursor);
       setStatus('correct');
@@ -333,12 +347,16 @@ export function PracticeQuiz({
         setMessage(`✓ ${target.label}! Next note highlighted on the staff.`);
       }
     } else if (normalizePc(lastPressedMidi.midi) === target.pitchClass) {
+      setPhraseMistakes((m) => m + 1);
+      setPhraseWrongMidi(lastPressedMidi.midi);
       setStatus('wrong-octave');
       setMessage(
         `Right letter (${formatMidiSimple(lastPressedMidi.midi).name}), wrong octave — find ${target.label}.`,
       );
       onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
     } else {
+      setPhraseMistakes((m) => m + 1);
+      setPhraseWrongMidi(lastPressedMidi.midi);
       setStatus('wrong');
       setMessage(`Pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try again or click Show Hint.`);
       onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
@@ -468,13 +486,17 @@ export function PracticeQuiz({
     nextKey = phraseKeyId,
     nextClef = phraseClef,
     nextLen = phraseLength,
+    nextTier = phraseTier,
   ) => {
     setPhraseKeyId(nextKey);
     setPhraseClef(nextClef);
     setPhraseLength(nextLen);
-    setPhrase(generateSightReadingPhrase(nextKey, nextClef, nextLen));
+    setPhraseTier(nextTier);
+    setPhrase(generateSightReadingPhrase(nextKey, nextClef, nextLen, Math.random, nextTier));
     setPhraseCursor(0);
     setPhraseHint(false);
+    setPhraseWrongMidi(null);
+    phrasePromptAtRef.current = Date.now();
     setStatus('pending');
     setMessage('');
     phraseDoneRef.current = false;
@@ -756,15 +778,40 @@ export function PracticeQuiz({
                 </select>
               </label>
 
+              <label className="control-field" htmlFor="phrase-tier-select">
+                <span>Tier</span>
+                <select
+                  id="phrase-tier-select"
+                  value={phraseTier}
+                  onChange={(e) =>
+                    regeneratePhrase(
+                      phraseKeyId,
+                      phraseClef,
+                      phraseLength,
+                      e.target.value as SightTierId,
+                    )
+                  }
+                >
+                  {SIGHT_TIERS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <label className="control-field" htmlFor="phrase-clef-select">
                 <span>Clef</span>
                 <select
                   id="phrase-clef-select"
                   value={phraseClef}
-                  onChange={(e) => regeneratePhrase(phraseKeyId, e.target.value as 'treble' | 'bass')}
+                  onChange={(e) =>
+                    regeneratePhrase(phraseKeyId, e.target.value as SightClefMode)
+                  }
                 >
                   <option value="treble">Treble</option>
                   <option value="bass">Bass</option>
+                  <option value="grand">Grand Staff</option>
                 </select>
               </label>
 
@@ -782,7 +829,31 @@ export function PracticeQuiz({
               </label>
             </div>
 
-            <PhraseStaff phrase={phrase} cursorIndex={phraseCursor} />
+            {(() => {
+              const sightStats = computeSightReadingStats(phraseReactions, phraseMistakes);
+              const tierDef = SIGHT_TIERS.find((t) => t.id === phraseTier);
+              return (
+                <div className="controls-row" style={{ justifyContent: 'space-between', inlineSize: '100%' }}>
+                  <span className="muted" style={{ fontSize: '0.76rem' }}>
+                    {tierDef?.description}
+                  </span>
+                  {sightStats.notesPlayed > 0 && (
+                    <span className="note-pill is-chord">
+                      {sightStats.accuracyPct}% acc ·{' '}
+                      {sightStats.avgReactionMs !== null
+                        ? `${(sightStats.avgReactionMs / 1000).toFixed(2)}s/note`
+                        : '—'}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
+
+            <PhraseStaff
+              phrase={phrase}
+              cursorIndex={phraseCursor}
+              wrongMidi={phraseWrongMidi}
+            />
 
             <div className="controls-row">
               <button

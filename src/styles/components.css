@@ -1651,6 +1651,156 @@
     box-shadow: var(--glow-accent);
   }
 
+  /* Wave-9: Visualizer ribbon, Post-Take Timing Heatmap, Wrong-Note Staff Ghost & Groove Popover */
+  .hud-popover-divider {
+    block-size: 1px;
+    background-color: var(--color-border);
+    margin-block: 0.1rem;
+  }
+
+  .visualizer-strip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    block-size: 32px;
+    padding-inline: 0.75rem;
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-secondary) 8%, var(--color-surface)) 0%,
+      color-mix(in oklab, var(--color-accent) 10%, var(--color-surface)) 50%,
+      color-mix(in oklab, var(--color-secondary) 8%, var(--color-surface)) 100%
+    );
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .visualizer-canvas {
+    inline-size: 100%;
+    block-size: 26px;
+    display: block;
+    --viz-accent: #ff5fd2;
+    --viz-secondary: #32e8f0;
+    --viz-mint: #4df7b4;
+  }
+
+  :root[data-style="studio"] .visualizer-canvas {
+    --viz-accent: #c95d32;
+    --viz-secondary: #2a7d7d;
+    --viz-mint: #319c73;
+  }
+
+  .visualizer-actions {
+    position: absolute;
+    inset-inline-end: 0.55rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .visualizer-btn {
+    background-color: color-mix(in oklab, var(--color-surface) 85%, transparent);
+    color: var(--color-ink-secondary);
+    border-color: var(--color-border-strong);
+  }
+
+  .take-review-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+    border: 1px solid color-mix(in oklab, var(--color-accent) 45%, var(--color-border-strong));
+  }
+
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 0.4rem;
+  }
+
+  .heatmap-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.4rem 0.35rem;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-size: 0.72rem;
+    cursor: pointer;
+
+    &.is-on-beat {
+      background-color: color-mix(in oklab, var(--color-success) 20%, var(--color-surface));
+      border-color: var(--color-success);
+    }
+
+    &.is-rushed {
+      background-color: color-mix(in oklab, var(--color-secondary) 22%, var(--color-surface));
+      border-color: var(--color-secondary);
+    }
+
+    &.is-dragged {
+      background-color: color-mix(in oklab, #f5a623 22%, var(--color-surface));
+      border-color: #f5a623;
+    }
+
+    &.is-missed {
+      background-color: color-mix(in oklab, var(--color-danger) 24%, var(--color-surface));
+      border-color: var(--color-danger);
+    }
+  }
+
+  .heatmap-bar-num {
+    font-weight: 700;
+  }
+
+  .heatmap-bar-stat {
+    font-size: 0.66rem;
+    color: var(--color-ink-secondary);
+  }
+
+  .heatmap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.72rem;
+    color: var(--color-ink-muted);
+  }
+
+  .heatmap-dot {
+    display: inline-block;
+    inline-size: 0.55rem;
+    block-size: 0.55rem;
+    border-radius: 999px;
+    margin-inline-end: 0.25rem;
+
+    &.is-on-beat {
+      background-color: var(--color-success);
+    }
+    &.is-rushed {
+      background-color: var(--color-secondary);
+    }
+    &.is-dragged {
+      background-color: #f5a623;
+    }
+    &.is-missed {
+      background-color: var(--color-danger);
+    }
+  }
+
+  .phrase-note-wrong {
+    fill: var(--color-danger);
+    opacity: 0.85;
+  }
+
+  .phrase-note-wrong-label {
+    fill: var(--color-danger);
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

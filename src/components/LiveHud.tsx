@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  GROOVE_PRESETS,
+  grooveEngine,
+  type GroovePresetId,
+} from '../audio/grooveEngine';
 import { pianoEngine, type PianoPreset } from '../audio/pianoEngine';
 import type { BleMidiStatus, MidiStatus } from '../audio/midiController';
 import type { RecordedTake } from '../audio/wavRecorder';
@@ -24,6 +29,10 @@ interface LiveHudProps {
   volume: number;
   muted: boolean;
   typingEnabled: boolean;
+  visualizerEnabled: boolean;
+  groovePreset: GroovePresetId;
+  grooveBpm: number;
+  groovePlaying: boolean;
   midiStatus: MidiStatus;
   bleStatus: BleMidiStatus;
   bleDeviceName: string;
@@ -39,6 +48,10 @@ interface LiveHudProps {
   onToggleMute: () => void;
   onStopSound: () => void;
   onToggleTyping: () => void;
+  onToggleVisualizer: () => void;
+  onGroovePresetChange: (preset: GroovePresetId) => void;
+  onGrooveBpmChange: (bpm: number) => void;
+  onToggleGroovePlay: () => void;
   onOpenMidi: () => void;
 }
 
@@ -57,6 +70,10 @@ export function LiveHud({
   volume,
   muted,
   typingEnabled,
+  visualizerEnabled,
+  groovePreset,
+  grooveBpm,
+  groovePlaying,
   midiStatus,
   bleStatus,
   bleDeviceName,
@@ -72,6 +89,10 @@ export function LiveHud({
   onToggleMute,
   onStopSound,
   onToggleTyping,
+  onToggleVisualizer,
+  onGroovePresetChange,
+  onGrooveBpmChange,
+  onToggleGroovePlay,
   onOpenMidi,
 }: LiveHudProps) {
   const [samplerProgress, setSamplerProgress] = useState(() =>
@@ -305,6 +326,21 @@ export function LiveHud({
             Controls ▾
           </button>
 
+          {groovePlaying && (
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed="true"
+              onClick={() => {
+                grooveEngine.stop();
+                onToggleGroovePlay();
+              }}
+              title="Stop active backing groove"
+            >
+              ♪ {GROOVE_PRESETS.find((g) => g.id === groovePreset)?.label ?? 'Groove'} ■
+            </button>
+          )}
+
           <button
             type="button"
             className="btn btn-sm btn-danger"
@@ -426,6 +462,55 @@ export function LiveHud({
             >
               Keys {typingEnabled ? 'On' : 'Off'}
             </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={visualizerEnabled}
+              onClick={onToggleVisualizer}
+            >
+              Visualizer {visualizerEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div className="hud-popover-divider" />
+          <span className="field-label">Backing Groove</span>
+          <div className="controls-row">
+            <label className="control-field" htmlFor="hud-groove-select" style={{ flex: '1 1 140px' }}>
+              <span>Beat</span>
+              <select
+                id="hud-groove-select"
+                value={groovePreset}
+                onChange={(e) => onGroovePresetChange(e.target.value as GroovePresetId)}
+              >
+                {GROOVE_PRESETS.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className={`btn btn-sm ${groovePlaying ? 'btn-danger' : 'btn-primary'}`}
+              onClick={onToggleGroovePlay}
+            >
+              {groovePlaying ? '■ Stop' : '▶ Groove'}
+            </button>
+          </div>
+          <div className="controls-row">
+            <label className="control-field" htmlFor="hud-groove-bpm" style={{ flex: '1 1 160px' }}>
+              <span>{grooveBpm} BPM</span>
+              <input
+                id="hud-groove-bpm"
+                style={{ flex: 1 }}
+                type="range"
+                min="60"
+                max="150"
+                step="2"
+                value={grooveBpm}
+                onChange={(e) => onGrooveBpmChange(Number(e.target.value))}
+              />
+            </label>
           </div>
         </div>
       </div>

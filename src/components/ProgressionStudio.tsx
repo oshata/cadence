@@ -4,6 +4,7 @@ import {
   COMPING_PATTERNS,
   evaluateTimingOffset,
   generateCompingEvents,
+  progressionToSongDef,
   type CompingPatternId,
   type TimingFeedback,
 } from '../music/comping';
@@ -27,6 +28,7 @@ interface ProgressionStudioProps {
   lastNoteEvent: LiveNoteEvent | null;
   initialKeyRootPc: number;
   incomingLeadSheet?: IncomingLeadSheet | null;
+  incomingLooperSeq?: number;
   customProgressions: readonly ProgressionDef[];
   metronomeEnabled: boolean;
   onToggleMetronome: () => void;
@@ -72,6 +74,7 @@ export function ProgressionStudio({
   lastNoteEvent,
   initialKeyRootPc,
   incomingLeadSheet,
+  incomingLooperSeq = 0,
   customProgressions,
   metronomeEnabled,
   onToggleMetronome,
@@ -83,9 +86,10 @@ export function ProgressionStudio({
   onAnnounce,
 }: ProgressionStudioProps) {
   const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'builder' | 'looper'>(
-    incomingLeadSheet ? 'leadsheet' : 'presets',
+    incomingLeadSheet ? 'leadsheet' : incomingLooperSeq > 0 ? 'looper' : 'presets',
   );
   const lastIncomingSeqRef = useRef(incomingLeadSheet?.seq ?? 0);
+  const lastLooperSeqRef = useRef(incomingLooperSeq);
   const [progressionId, setProgressionId] = useState(PROGRESSIONS[0].id);
   const [keyRootPc, setKeyRootPc] = useState(initialKeyRootPc);
   const [voiceLed, setVoiceLed] = useState(true);
@@ -141,6 +145,12 @@ export function ProgressionStudio({
     setSubView('leadsheet');
     setBpm(incomingLeadSheet.bpm);
   }, [incomingLeadSheet]);
+
+  useEffect(() => {
+    if (incomingLooperSeq === 0 || incomingLooperSeq === lastLooperSeqRef.current) return;
+    lastLooperSeqRef.current = incomingLooperSeq;
+    setSubView('looper');
+  }, [incomingLooperSeq]);
 
   const allProgressions = useMemo(
     () => [...PROGRESSIONS, ...customProgressions],
@@ -525,6 +535,7 @@ export function ProgressionStudio({
           onBpmChange={setBpm}
           onHighlightStep={onHighlightStep}
           onPlaybackNotesChange={onPlaybackNotesChange}
+          onPracticeAsSong={onPracticeLoopAsSong}
           onAnnounce={onAnnounce}
         />
       ) : subView === 'looper' ? (
@@ -781,7 +792,36 @@ export function ProgressionStudio({
                 >
                   Smooth Voice Leading: {voiceLed ? 'On' : 'Off'}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => {
+                    stopLoop();
+                    const keyLabel = `${resolved.keyRootName}${resolved.progression.mode === 'minor' ? ' Minor' : ' Major'}`;
+                    const song = progressionToSongDef({
+                      title: resolved.progression.name,
+                      keyLabel,
+                      bpm,
+                      patternId,
+                      steps: resolved.steps.map((st) => ({
+                        symbol: st.symbol,
+                        bassMidi: st.bassMidi,
+                        rhMidis: st.rhMidis,
+                        beats: st.beats,
+                      })),
+                    });
+                    onPracticeLoopAsSong(song);
+                    onAnnounce(`Opened ${song.title} in Songs Studio`);
+                  }}
+                >
+                  Practice Pattern in Songs →
+                </button>
               </div>
+
+              <p className="muted" style={{ fontSize: '0.78rem' }}>
+                <strong>{COMPING_PATTERNS.find((p) => p.id === patternId)?.label}:</strong>{' '}
+                {COMPING_PATTERNS.find((p) => p.id === patternId)?.description}
+              </p>
 
               {(isPlaying || metronomeOnly) && timingFb && (
                 <div className={`timing-pill is-${timingFb.rating}`}>

@@ -40,6 +40,7 @@ export interface PersistedState {
   rolledChordGrace: boolean;
   synthEnabled: boolean;
   metronomeEnabled: boolean;
+  visualizerEnabled: boolean;
   customProgressions: ProgressionDef[];
   importedSongs: SongDef[];
   songMastery: Record<string, SongMasteryRecord>;
@@ -63,6 +64,7 @@ function createDefaultState(): PersistedState {
     rolledChordGrace: true,
     synthEnabled: true,
     metronomeEnabled: false,
+    visualizerEnabled: true,
     customProgressions: [],
     importedSongs: [],
     songMastery: {},
@@ -115,6 +117,8 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
       synthEnabled: typeof parsed.synthEnabled === 'boolean' ? parsed.synthEnabled : true,
       metronomeEnabled:
         typeof parsed.metronomeEnabled === 'boolean' ? parsed.metronomeEnabled : false,
+      visualizerEnabled:
+        typeof parsed.visualizerEnabled === 'boolean' ? parsed.visualizerEnabled : true,
       customProgressions: Array.isArray(parsed.customProgressions)
         ? parsed.customProgressions.filter(
             (p): p is ProgressionDef =>

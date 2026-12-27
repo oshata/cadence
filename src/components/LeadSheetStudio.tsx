@@ -3,6 +3,7 @@ import { pianoEngine } from '../audio/pianoEngine';
 import {
   COMPING_PATTERNS,
   generateCompingEvents,
+  progressionToSongDef,
   type CompingPatternId,
 } from '../music/comping';
 import {
@@ -10,6 +11,7 @@ import {
   parseLeadSheet,
 } from '../music/leadSheet';
 import type { ResolvedProgressionStep } from '../music/progressions';
+import type { SongDef } from '../music/songs';
 
 export interface IncomingLeadSheet {
   text: string;
@@ -24,6 +26,7 @@ interface LeadSheetStudioProps {
   onBpmChange: (bpm: number) => void;
   onHighlightStep: (step: ResolvedProgressionStep | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
+  onPracticeAsSong?: (song: SongDef) => void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -33,6 +36,7 @@ export function LeadSheetStudio({
   onBpmChange,
   onHighlightStep,
   onPlaybackNotesChange,
+  onPracticeAsSong,
   onAnnounce,
 }: LeadSheetStudioProps) {
   const [templateId, setTemplateId] = useState(LEAD_SHEET_TEMPLATES[0].id);
@@ -267,6 +271,38 @@ export function LeadSheetStudio({
               ))}
             </select>
           </label>
+
+          <p className="muted" style={{ fontSize: '0.78rem' }}>
+            {COMPING_PATTERNS.find((p) => p.id === patternId)?.description}
+          </p>
+
+          {onPracticeAsSong && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={parsed.flatSteps.length === 0}
+              onClick={() => {
+                stop();
+                const activeTpl = LEAD_SHEET_TEMPLATES.find((t) => t.id === templateId);
+                const song = progressionToSongDef({
+                  title: activeTpl?.title ?? 'Lead Sheet',
+                  keyLabel: parsed.flatSteps[0]?.symbol ?? 'Custom',
+                  bpm,
+                  patternId,
+                  steps: parsed.flatSteps.map((st) => ({
+                    symbol: st.symbol,
+                    bassMidi: st.bassMidi,
+                    rhMidis: st.rhMidis,
+                    beats: st.beats,
+                  })),
+                });
+                onPracticeAsSong(song);
+                onAnnounce(`Opened ${song.title} in Songs Studio`);
+              }}
+            >
+              Practice Pattern in Songs →
+            </button>
+          )}
         </aside>
       </div>
 

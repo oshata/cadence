@@ -38,7 +38,14 @@ import {
   type SongDef,
   type SongNoteEvent,
 } from '../music/songs';
+import {
+  buildSongTakeReview,
+  type CapturedMidiNote,
+  type CheckpointTimingRecord,
+  type SongTakeReview,
+} from '../music/takeReview';
 import { formatMidiSimple } from '../music/theory';
+import type { LiveNoteEvent } from './PhraseLooper';
 import { SongSheetView, type SheetBarChord } from './SongSheetView';
 
 export type SongPracticeMode = 'wait' | 'flow' | 'listen';
@@ -93,6 +100,12 @@ interface FallingNotesControlsProps {
   onTogglePlay: () => void;
   onRestart: () => void;
   onToggleFocusMode?: () => void;
+  takeReview?: SongTakeReview | null;
+  isReplayingTake?: boolean;
+  onReplayTake?: (review: SongTakeReview) => void;
+  onStopReplayTake?: () => void;
+  onDismissTakeReview?: () => void;
+  onRecordNewRiff?: () => void;
 }
 
 export function FallingNotesControls({
@@ -120,6 +133,12 @@ export function FallingNotesControls({
   onTogglePlay,
   onRestart,
   onToggleFocusMode,
+  takeReview = null,
+  isReplayingTake = false,
+  onReplayTake,
+  onStopReplayTake,
+  onDismissTakeReview,
+  onRecordNewRiff,
 }: FallingNotesControlsProps) {
   const [importNotice, setImportNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pendingDraft, setPendingDraft] = useState<ParsedScoreDraft | null>(null);
@@ -213,19 +232,30 @@ export function FallingNotesControls({
         <div className="field-block">
           <div className="controls-row" style={{ justifyContent: 'space-between' }}>
             <span className="field-label">1. Select Song or Import .mid / .musicxml / .mxl</span>
-            <label className="btn btn-secondary btn-sm">
-              Import .mid / .musicxml / .mxl
-              <input
-                type="file"
-                accept=".mid,.midi,.musicxml,.xml,.mxl,audio/midi,application/xml,text/xml,application/zip"
-                className="visually-hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  void handleScoreUpload(file);
-                }}
-              />
-            </label>
+            <div className="controls-row">
+              {onRecordNewRiff && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onRecordNewRiff}
+                >
+                  ● Record Riff
+                </button>
+              )}
+              <label className="btn btn-secondary btn-sm">
+                Import .mid / .musicxml / .mxl
+                <input
+                  type="file"
+                  accept=".mid,.midi,.musicxml,.xml,.mxl,audio/midi,application/xml,text/xml,application/zip"
+                  className="visually-hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleScoreUpload(file);
+                  }}
+                />
+              </label>
+            </div>
           </div>
           <p className="muted" style={{ fontSize: '0.78rem' }}>
             Includes 9 original JRPG etudes inspired by Final Fantasy, Chrono Trigger, and Chrono
@@ -498,6 +528,103 @@ export function FallingNotesControls({
                   B{bar.bar}: <strong>{bar.symbol}</strong> ({bar.roman})
                 </span>
               ))}
+            </div>
+          </section>
+        )}
+
+        {takeReview && takeReview.songId === song.id && (
+          <section className="take-review-card" aria-label="Post-take MIDI review and timing heatmap">
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <div>
+                <span className="field-label">
+                  Post-Take Review ({takeReview.mode === 'flow' ? 'Flow Mode' : 'Wait-for-Me'})
+                </span>
+                <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
+                  {takeReview.accuracyPct}% accuracy · {takeReview.biasLabel}
+                </div>
+              </div>
+              <div className="controls-row">
+                {takeReview.capturedNotes.length > 0 && onReplayTake && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${isReplayingTake ? 'btn-danger' : 'btn-primary'}`}
+                    onClick={() =>
+                      isReplayingTake ? onStopReplayTake?.() : onReplayTake(takeReview)
+                    }
+                  >
+                    {isReplayingTake ? '■ Stop Replay' : '▶ Replay My Take'}
+                  </button>
+                )}
+                {takeReview.weakestRange && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() =>
+                      onLoopTrickyBars(
+                        takeReview.weakestRange!.startBar,
+                        takeReview.weakestRange!.endBar,
+                      )
+                    }
+                  >
+                    Loop Weakest (B{takeReview.weakestRange.startBar}–B
+                    {takeReview.weakestRange.endBar})
+                  </button>
+                )}
+                {onDismissTakeReview && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onDismissTakeReview}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="heatmap-grid" role="group" aria-label="Bar-by-bar timing heatmap">
+              {takeReview.heatmap.map((cell) => {
+                const detail =
+                  cell.bias === 'rushed'
+                    ? `${cell.avgDeltaMs}ms rushed`
+                    : cell.bias === 'dragged'
+                      ? `+${cell.avgDeltaMs}ms dragged`
+                      : cell.bias === 'missed'
+                        ? `${cell.missed} missed`
+                        : `${cell.accuracyPct}% clean`;
+                return (
+                  <button
+                    key={`hm-${cell.bar}`}
+                    type="button"
+                    className={`heatmap-cell is-${cell.bias}`}
+                    title={`Bar ${cell.bar}: ${detail} — click to loop`}
+                    aria-label={`Bar ${cell.bar}: ${detail}. Click to loop bar ${cell.bar}.`}
+                    onClick={() => onLoopTrickyBars(cell.bar, Math.min(totalBars, cell.bar + 1))}
+                  >
+                    <span className="heatmap-bar-num">B{cell.bar}</span>
+                    <span className="heatmap-bar-stat">
+                      {cell.avgDeltaMs !== null && cell.bias !== 'missed'
+                        ? `${cell.avgDeltaMs >= 0 ? '+' : ''}${cell.avgDeltaMs}ms`
+                        : `${cell.accuracyPct}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="heatmap-legend" aria-hidden="true">
+              <span className="legend-item">
+                <span className="heatmap-dot is-on-beat" /> On Beat
+              </span>
+              <span className="legend-item">
+                <span className="heatmap-dot is-rushed" /> Rushed
+              </span>
+              <span className="legend-item">
+                <span className="heatmap-dot is-dragged" /> Dragged
+              </span>
+              <span className="legend-item">
+                <span className="heatmap-dot is-missed" /> Missed
+              </span>
             </div>
           </section>
         )}
@@ -789,10 +916,12 @@ interface FallingNotesRollProps {
   activeNotes: ReadonlySet<number>;
   practiceNotes: ReadonlySet<number>;
   lastPressedMidi: { midi: number; seq: number } | null;
+  lastNoteEvent?: LiveNoteEvent | null;
   onSmartFitInfo?: (foldedCount: number) => void;
   onLoopPassComplete?: () => void;
   onConsumeRolledNotes?: () => void;
   onSongMasteryRecorded?: (attempt: SongAttemptSummary) => void;
+  onTakeReviewReady?: (review: SongTakeReview) => void;
   onProgressUpdate: (update: {
     currentBeat: number;
     matchedCount: number;
@@ -827,10 +956,12 @@ export function FallingNotesRoll({
   activeNotes,
   practiceNotes,
   lastPressedMidi,
+  lastNoteEvent = null,
   onSmartFitInfo,
   onLoopPassComplete,
   onConsumeRolledNotes,
   onSongMasteryRecorded,
+  onTakeReviewReady,
   onProgressUpdate,
   onPlaybackNotesChange,
   onFinished,
@@ -878,6 +1009,10 @@ export function FallingNotesRoll({
   const loopCooldownUntilRef = useRef(0);
   const wrongPressCountRef = useRef(0);
   const attemptMissedBarsRef = useRef<Record<number, number>>({});
+  const timingRecordsRef = useRef<CheckpointTimingRecord[]>([]);
+  const capturedNotesRef = useRef<CapturedMidiNote[]>([]);
+  const heldCaptureRef = useRef<Map<number, { startBeat: number; velocity: number }>>(new Map());
+  const lastCaptureSeqRef = useRef(0);
   const lastPressSeqRef = useRef(0);
   const flowJudgedRef = useRef<Map<number, FlowHitRating>>(new Map());
   const flowScoreRef = useRef<FlowScoreSummary>(createEmptyFlowScore(0));
@@ -898,6 +1033,7 @@ export function FallingNotesRoll({
   const onLoopPassRef = useRef(onLoopPassComplete);
   const onConsumeRolledRef = useRef(onConsumeRolledNotes);
   const onMasteryRef = useRef(onSongMasteryRecorded);
+  const onTakeReviewRef = useRef(onTakeReviewReady);
   const onFinishedRef = useRef(onFinished);
   const onAnnounceRef = useRef(onAnnounce);
 
@@ -916,6 +1052,7 @@ export function FallingNotesRoll({
   onLoopPassRef.current = onLoopPassComplete;
   onConsumeRolledRef.current = onConsumeRolledNotes;
   onMasteryRef.current = onSongMasteryRecorded;
+  onTakeReviewRef.current = onTakeReviewReady;
   onFinishedRef.current = onFinished;
   onAnnounceRef.current = onAnnounce;
 
@@ -926,6 +1063,31 @@ export function FallingNotesRoll({
     playingSoundSetRef.current.clear();
     onPlaybackRef.current([]);
   };
+
+  // Capture live MIDI notes played during Wait or Flow mode for Post-Take Replay
+  useEffect(() => {
+    if (!lastNoteEvent || lastNoteEvent.seq === lastCaptureSeqRef.current) return;
+    lastCaptureSeqRef.current = lastNoteEvent.seq;
+    if (!isPlayingRef.current || finishedRef.current || modeRef.current === 'listen') return;
+
+    const currentB = Math.max(0, beatRef.current);
+    if (lastNoteEvent.type === 'on') {
+      heldCaptureRef.current.set(lastNoteEvent.midi, {
+        startBeat: currentB,
+        velocity: lastNoteEvent.velocity,
+      });
+    } else {
+      const started = heldCaptureRef.current.get(lastNoteEvent.midi);
+      if (!started) return;
+      heldCaptureRef.current.delete(lastNoteEvent.midi);
+      capturedNotesRef.current.push({
+        midi: lastNoteEvent.midi,
+        startBeat: started.startBeat,
+        durationBeats: Math.max(0.25, Math.round((currentB - started.startBeat) * 100) / 100),
+        velocity: started.velocity,
+      });
+    }
+  }, [lastNoteEvent]);
 
   // Track missed notes per bar during Wait-for-Me mode
   useEffect(() => {
@@ -952,6 +1114,9 @@ export function FallingNotesRoll({
     matchedCountRef.current = 0;
     wrongPressCountRef.current = 0;
     attemptMissedBarsRef.current = {};
+    timingRecordsRef.current = [];
+    capturedNotesRef.current = [];
+    heldCaptureRef.current.clear();
     flowJudgedRef.current.clear();
     const emptyFlow = createEmptyFlowScore(activeCheckpoints.length);
     flowScoreRef.current = emptyFlow;
@@ -1325,6 +1490,13 @@ export function FallingNotesRoll({
                   const deltaMs = (diffBeats / beatsPerSec) * 1000;
                   const judged = evaluateFlowTiming(deltaMs);
                   flowJudgedRef.current.set(idx, judged.rating);
+                  const bar = Math.min(getSongTotalBars(song), Math.floor(cp.beat / beatsPerBar) + 1);
+                  timingRecordsRef.current.push({
+                    beat: cp.beat,
+                    bar,
+                    deltaMs: Math.round(deltaMs),
+                    status: judged.rating,
+                  });
                   matchedCountRef.current += 1;
                   const fs = flowScoreRef.current;
                   if (judged.rating === 'perfect') fs.perfect += 1;
@@ -1344,6 +1516,12 @@ export function FallingNotesRoll({
                 fs.accuracyPct = computeFlowAccuracy(fs);
                 const bar = Math.min(getSongTotalBars(song), Math.floor(cp.beat / beatsPerBar) + 1);
                 attemptMissedBarsRef.current[bar] = (attemptMissedBarsRef.current[bar] ?? 0) + 1;
+                timingRecordsRef.current.push({
+                  beat: cp.beat,
+                  bar,
+                  deltaMs: null,
+                  status: 'missed',
+                });
                 flowDirty = true;
               }
             }
@@ -1369,6 +1547,29 @@ export function FallingNotesRoll({
               } else {
                 finishedRef.current = true;
                 const finalFlow = { ...flowScoreRef.current };
+                // Flush any still-held captured notes
+                for (const [midi, held] of heldCaptureRef.current.entries()) {
+                  capturedNotesRef.current.push({
+                    midi,
+                    startBeat: held.startBeat,
+                    durationBeats: Math.max(0.25, song.totalBeats - held.startBeat),
+                    velocity: held.velocity,
+                  });
+                }
+                heldCaptureRef.current.clear();
+                onTakeReviewRef.current?.(
+                  buildSongTakeReview({
+                    songId: song.id,
+                    songTitle: song.title,
+                    mode: 'flow',
+                    bpm: song.bpm,
+                    tempoScale: tempoScaleRef.current,
+                    totalBars: getSongTotalBars(song),
+                    records: timingRecordsRef.current,
+                    capturedNotes: capturedNotesRef.current,
+                    accuracyPct: finalFlow.accuracyPct,
+                  }),
+                );
                 onMasteryRef.current?.({
                   songId: song.id,
                   accuracyPct: finalFlow.accuracyPct,
@@ -1451,6 +1652,13 @@ export function FallingNotesRoll({
             ) {
               if (checkSongCheckpoint(cp, practiceNotesRef.current, false)) {
                 onConsumeRolledRef.current?.();
+                const bar = Math.min(getSongTotalBars(song), Math.floor(cp.beat / beatsPerBar) + 1);
+                timingRecordsRef.current.push({
+                  beat: cp.beat,
+                  bar,
+                  deltaMs: 0,
+                  status: 'perfect',
+                });
                 matchedCountRef.current += 1;
                 checkpointIdxRef.current += 1;
                 const nextCp = activeCheckpoints[checkpointIdxRef.current] ?? null;
@@ -1470,12 +1678,36 @@ export function FallingNotesRoll({
                     });
                   } else {
                     finishedRef.current = true;
+                    const waitAcc = calculateAttemptAccuracy(
+                      matchedCountRef.current,
+                      wrongPressCountRef.current,
+                    );
+                    for (const [midi, held] of heldCaptureRef.current.entries()) {
+                      capturedNotesRef.current.push({
+                        midi,
+                        startBeat: held.startBeat,
+                        durationBeats: Math.max(0.3, beatRef.current - held.startBeat),
+                        velocity: held.velocity,
+                      });
+                    }
+                    heldCaptureRef.current.clear();
+                    onTakeReviewRef.current?.(
+                      buildSongTakeReview({
+                        songId: song.id,
+                        songTitle: song.title,
+                        mode: 'wait',
+                        bpm: song.bpm,
+                        tempoScale: tempoScaleRef.current,
+                        totalBars: getSongTotalBars(song),
+                        records: timingRecordsRef.current,
+                        wrongPressesByBar: attemptMissedBarsRef.current,
+                        capturedNotes: capturedNotesRef.current,
+                        accuracyPct: waitAcc,
+                      }),
+                    );
                     onMasteryRef.current?.({
                       songId: song.id,
-                      accuracyPct: calculateAttemptAccuracy(
-                        matchedCountRef.current,
-                        wrongPressCountRef.current,
-                      ),
+                      accuracyPct: waitAcc,
                       tempoPct: Math.round(tempoScaleRef.current * 100),
                       missedBars: { ...attemptMissedBarsRef.current },
                     });
