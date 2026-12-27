@@ -22,6 +22,12 @@ import {
   type SrsRating,
 } from '../music/srs';
 import {
+  SIGHT_PHRASE_KEYS,
+  generateSightReadingPhrase,
+  type SightPhrase,
+  type SightPhraseKeyId,
+} from '../music/sightReading';
+import {
   buildChordVoicing,
   formatMidiSimple,
   normalizePc,
@@ -29,8 +35,9 @@ import {
   type SpelledNote,
 } from '../music/theory';
 import { GrandStaff } from './GrandStaff';
+import { PhraseStaff } from './PhraseStaff';
 
-type PracticeTabMode = 'srs' | QuizMode;
+type PracticeTabMode = 'srs' | 'phrases' | QuizMode;
 
 interface PracticeQuizProps {
   activeNotes: ReadonlySet<number>;
@@ -73,6 +80,17 @@ export function PracticeQuiz({
   const [srsRevealed, setSrsRevealed] = useState(false);
   const [srsHint, setSrsHint] = useState(0);
   const [srsMatched, setSrsMatched] = useState(false);
+
+  // Sight-reading phrase trainer state
+  const [phraseKeyId, setPhraseKeyId] = useState<SightPhraseKeyId>('C');
+  const [phraseClef, setPhraseClef] = useState<'treble' | 'bass'>('treble');
+  const [phraseLength, setPhraseLength] = useState(6);
+  const [phrase, setPhrase] = useState<SightPhrase>(() =>
+    generateSightReadingPhrase('C', 'treble', 6),
+  );
+  const [phraseCursor, setPhraseCursor] = useState(0);
+  const [phraseHint, setPhraseHint] = useState(false);
+  const phraseDoneRef = useRef(false);
 
   const lastHandledSeqRef = useRef(0);
   const answeredRef = useRef(false);
@@ -195,6 +213,16 @@ export function PracticeQuiz({
       return;
     }
 
+    if (practiceMode === 'phrases') {
+      const target = phrase.notes[phraseCursor];
+      if (target && phraseHint) {
+        onHighlightQuizNotes([target.midi], target.pitchClass);
+      } else {
+        onHighlightQuizNotes([]);
+      }
+      return;
+    }
+
     if (question.mode === 'play-chord') {
       if (status === 'correct' || hintLevel >= 2) {
         onHighlightQuizNotes(question.targetMidis, question.rootPc);
@@ -225,6 +253,9 @@ export function PracticeQuiz({
     currentCardVoicing,
     hintLevel,
     onHighlightQuizNotes,
+    phrase,
+    phraseCursor,
+    phraseHint,
     practiceMode,
     question,
     srsHint,
@@ -270,6 +301,41 @@ export function PracticeQuiz({
       onAnnounce(`Correct! ${question.fullName}`);
     }
   }, [activeNotes, onAnnounce, onRecordResult, practiceMode, question, streak]);
+
+  // Evaluate Sight-Reading Phrase note-by-note
+  useEffect(() => {
+    if (practiceMode !== 'phrases' || phraseDoneRef.current || !lastPressedMidi) return;
+    if (lastPressedMidi.seq === lastHandledSeqRef.current) return;
+    lastHandledSeqRef.current = lastPressedMidi.seq;
+
+    const target = phrase.notes[phraseCursor];
+    if (!target) return;
+    if (lastPressedMidi.midi === target.midi) {
+      const nextCursor = phraseCursor + 1;
+      setPhraseCursor(nextCursor);
+      setStatus('correct');
+      if (nextCursor >= phrase.notes.length) {
+        phraseDoneRef.current = true;
+        const nextStreak = streak + 1;
+        setStreak(nextStreak);
+        onRecordResult(true, nextStreak);
+        setMessage(`Phrase complete! All ${phrase.notes.length} notes played in ${phrase.keyDef.label}.`);
+        onAnnounce('Sight-reading phrase complete!');
+      } else {
+        setMessage(`✓ ${target.label}! Next note highlighted on the staff.`);
+      }
+    } else if (normalizePc(lastPressedMidi.midi) === target.pitchClass) {
+      setStatus('wrong-octave');
+      setMessage(
+        `Right letter (${formatMidiSimple(lastPressedMidi.midi).name}), wrong octave — find ${target.label}.`,
+      );
+      onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
+    } else {
+      setStatus('wrong');
+      setMessage(`Pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try again or click Show Hint.`);
+      onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
+    }
+  }, [lastPressedMidi, onAnnounce, onHighlightQuizNotes, onRecordResult, phrase, phraseCursor, practiceMode, streak]);
 
   // Evaluate Read-Staff mode
   useEffect(() => {
@@ -390,6 +456,22 @@ export function PracticeQuiz({
     }
   };
 
+  const regeneratePhrase = (
+    nextKey = phraseKeyId,
+    nextClef = phraseClef,
+    nextLen = phraseLength,
+  ) => {
+    setPhraseKeyId(nextKey);
+    setPhraseClef(nextClef);
+    setPhraseLength(nextLen);
+    setPhrase(generateSightReadingPhrase(nextKey, nextClef, nextLen));
+    setPhraseCursor(0);
+    setPhraseHint(false);
+    setStatus('pending');
+    setMessage('');
+    phraseDoneRef.current = false;
+  };
+
   const switchMode = (next: PracticeTabMode) => {
     setPracticeMode(next);
     if (next === 'srs') {
@@ -397,6 +479,9 @@ export function PracticeQuiz({
       setSrsHint(0);
       setSrsRevealed(false);
       setSrsMatched(false);
+    } else if (next === 'phrases') {
+      stopProgPreview();
+      regeneratePhrase();
     } else {
       loadNewQuestion(next, difficulty, false);
     }
@@ -485,6 +570,14 @@ export function PracticeQuiz({
           <button
             type="button"
             className="chip"
+            aria-pressed={practiceMode === 'phrases'}
+            onClick={() => switchMode('phrases')}
+          >
+            Read Phrases
+          </button>
+          <button
+            type="button"
+            className="chip"
             aria-pressed={practiceMode === 'ear-chord'}
             onClick={() => switchMode('ear-chord')}
           >
@@ -508,7 +601,7 @@ export function PracticeQuiz({
           </button>
         </div>
 
-        {practiceMode !== 'srs' && (
+        {practiceMode !== 'srs' && practiceMode !== 'phrases' && (
           <label className="control-field" htmlFor="quiz-diff">
             <span>Level</span>
             <select
@@ -630,6 +723,89 @@ export function PracticeQuiz({
                 )}
               </>
             )}
+          </>
+        )}
+
+        {practiceMode === 'phrases' && (
+          <>
+            <span className="field-label">
+              Sight-read the melody left to right on your keyboard ({Math.min(phraseCursor, phrase.notes.length)}/{phrase.notes.length})
+            </span>
+
+            <div className="controls-row">
+              <label className="control-field" htmlFor="phrase-key-select">
+                <span>Key</span>
+                <select
+                  id="phrase-key-select"
+                  value={phraseKeyId}
+                  onChange={(e) => regeneratePhrase(e.target.value as SightPhraseKeyId)}
+                >
+                  {SIGHT_PHRASE_KEYS.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="control-field" htmlFor="phrase-clef-select">
+                <span>Clef</span>
+                <select
+                  id="phrase-clef-select"
+                  value={phraseClef}
+                  onChange={(e) => regeneratePhrase(phraseKeyId, e.target.value as 'treble' | 'bass')}
+                >
+                  <option value="treble">Treble</option>
+                  <option value="bass">Bass</option>
+                </select>
+              </label>
+
+              <label className="control-field" htmlFor="phrase-len-select">
+                <span>Length</span>
+                <select
+                  id="phrase-len-select"
+                  value={phraseLength}
+                  onChange={(e) => regeneratePhrase(phraseKeyId, phraseClef, Number(e.target.value))}
+                >
+                  <option value={4}>4 notes</option>
+                  <option value={6}>6 notes</option>
+                  <option value={8}>8 notes</option>
+                </select>
+              </label>
+            </div>
+
+            <PhraseStaff phrase={phrase} cursorIndex={phraseCursor} />
+
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  pianoEngine.playScale(
+                    phrase.notes.map((n) => n.midi),
+                    false,
+                    360,
+                    onPlaybackNotesChange,
+                  )
+                }
+              >
+                ▶ Hear Phrase
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setPhraseHint((v) => !v)}
+              >
+                {phraseHint ? 'Hide Key Hint' : 'Show Next Key'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => regeneratePhrase()}
+              >
+                New Phrase
+              </button>
+            </div>
           </>
         )}
 

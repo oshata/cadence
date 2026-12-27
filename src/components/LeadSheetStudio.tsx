@@ -1,0 +1,272 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { pianoEngine } from '../audio/pianoEngine';
+import {
+  COMPING_PATTERNS,
+  generateCompingEvents,
+  type CompingPatternId,
+} from '../music/comping';
+import {
+  LEAD_SHEET_TEMPLATES,
+  parseLeadSheet,
+} from '../music/leadSheet';
+import type { ResolvedProgressionStep } from '../music/progressions';
+
+interface LeadSheetStudioProps {
+  bpm: number;
+  onBpmChange: (bpm: number) => void;
+  onHighlightStep: (step: ResolvedProgressionStep | null) => void;
+  onPlaybackNotesChange: (midis: number[]) => void;
+  onAnnounce: (msg: string) => void;
+}
+
+export function LeadSheetStudio({
+  bpm,
+  onBpmChange,
+  onHighlightStep,
+  onPlaybackNotesChange,
+  onAnnounce,
+}: LeadSheetStudioProps) {
+  const [templateId, setTemplateId] = useState(LEAD_SHEET_TEMPLATES[0].id);
+  const [chartText, setChartText] = useState(LEAD_SHEET_TEMPLATES[0].text);
+  const [beatsPerBar, setBeatsPerBar] = useState(LEAD_SHEET_TEMPLATES[0].beatsPerBar);
+  const [transpose, setTranspose] = useState(0);
+  const [voiceLed, setVoiceLed] = useState(true);
+  const [patternId, setPatternId] = useState<CompingPatternId>('crystal-rpg');
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  const timersRef = useRef<number[]>([]);
+  const playingRef = useRef(false);
+  playingRef.current = isPlaying;
+
+  const parsed = useMemo(
+    () => parseLeadSheet(chartText, transpose, voiceLed, beatsPerBar),
+    [chartText, transpose, voiceLed, beatsPerBar],
+  );
+
+  const clearTimers = () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+  };
+
+  const stop = () => {
+    clearTimers();
+    setIsPlaying(false);
+    pianoEngine.releaseAll();
+    onPlaybackNotesChange([]);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      onPlaybackNotesChange([]);
+    };
+  }, [onPlaybackNotesChange]);
+
+  useEffect(() => {
+    const step = parsed.flatSteps[activeStepIdx] ?? parsed.flatSteps[0] ?? null;
+    onHighlightStep(step);
+  }, [activeStepIdx, onHighlightStep, parsed.flatSteps]);
+
+  const scheduleStep = (idx: number) => {
+    const steps = parsed.flatSteps;
+    if (steps.length === 0) return;
+    const step = steps[idx % steps.length];
+    const nextStep = steps[(idx + 1) % steps.length];
+    setActiveStepIdx(idx % steps.length);
+
+    const beatMs = 60000 / bpm;
+    const events = generateCompingEvents(
+      step.bassMidi,
+      step.rhMidis,
+      nextStep.bassMidi,
+      patternId,
+      step.beats,
+    );
+
+    events.forEach((ev) => {
+      const tOn = window.setTimeout(() => {
+        if (!playingRef.current) return;
+        for (const m of ev.midis) pianoEngine.noteOn(m, ev.velocity);
+        onPlaybackNotesChange(ev.midis);
+      }, ev.beatOffset * beatMs);
+      const tOff = window.setTimeout(() => {
+        for (const m of ev.midis) pianoEngine.noteOff(m);
+      }, (ev.beatOffset + ev.durationBeats) * beatMs);
+      timersRef.current.push(tOn, tOff);
+    });
+
+    const tNext = window.setTimeout(() => {
+      if (!playingRef.current) return;
+      scheduleStep((idx + 1) % steps.length);
+    }, step.beats * beatMs);
+    timersRef.current.push(tNext);
+  };
+
+  const togglePlay = () => {
+    if (isPlaying) {
+      stop();
+      onAnnounce('Stopped lead sheet playback');
+      return;
+    }
+    if (parsed.flatSteps.length === 0) return;
+    setIsPlaying(true);
+    playingRef.current = true;
+    scheduleStep(activeStepIdx);
+    onAnnounce('Playing chord chart');
+  };
+
+  return (
+    <div className="section-stack">
+      <div className="explorer-grid">
+        <div className="section-stack">
+          <div className="field-block">
+            <span className="field-label">1. Starter Chord Charts</span>
+            <div className="chip-group" role="group" aria-label="Lead sheet templates">
+              {LEAD_SHEET_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="chip chip-secondary"
+                  aria-pressed={templateId === tpl.id}
+                  onClick={() => {
+                    stop();
+                    setTemplateId(tpl.id);
+                    setChartText(tpl.text);
+                    setBeatsPerBar(tpl.beatsPerBar);
+                    onBpmChange(tpl.bpm);
+                    setPatternId(tpl.id === 'time-waltz' ? 'waltz' : tpl.id === 'rpg-crystal' ? 'crystal-rpg' : 'ballad');
+                    setActiveStepIdx(0);
+                  }}
+                >
+                  {tpl.title}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field-block">
+            <label className="field-label" htmlFor="lead-sheet-textarea">
+              2. Paste or Edit Chord Chart (<code>| C | G/B | Am7 | Fmaj7 |</code>)
+            </label>
+            <textarea
+              id="lead-sheet-textarea"
+              className="lead-sheet-input"
+              rows={6}
+              value={chartText}
+              onChange={(e) => {
+                stop();
+                setChartText(e.target.value);
+                setActiveStepIdx(0);
+              }}
+            />
+            {parsed.warnings.length > 0 && (
+              <p className="muted" style={{ fontSize: '0.78rem' }}>
+                {parsed.warnings.join(' · ')}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <aside className="info-card" aria-label="Lead sheet playback controls">
+          <div>
+            <h2 className="chord-title-lg" style={{ fontSize: '1.45rem' }}>
+              Interactive Lead Sheet
+            </h2>
+            <p className="muted">
+              {parsed.bars.length} bars · {parsed.flatSteps.length} chords · Transpose{' '}
+              {transpose >= 0 ? `+${transpose}` : transpose} st
+            </p>
+          </div>
+
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={parsed.flatSteps.length === 0}
+              onClick={togglePlay}
+            >
+              {isPlaying ? '■ Stop Chart' : '▶ Play Chart'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-toggle"
+              aria-pressed={voiceLed}
+              onClick={() => {
+                stop();
+                setVoiceLed((v) => !v);
+              }}
+            >
+              Voice Lead {voiceLed ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={transpose <= -6}
+              onClick={() => setTranspose((t) => Math.max(-6, t - 1))}
+            >
+              −1 st
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setTranspose(0)}>
+              Reset Key
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={transpose >= 6}
+              onClick={() => setTranspose((t) => Math.min(6, t + 1))}
+            >
+              +1 st
+            </button>
+          </div>
+
+          <label className="control-field" htmlFor="lead-pattern-select">
+            <span>Pattern</span>
+            <select
+              id="lead-pattern-select"
+              value={patternId}
+              onChange={(e) => {
+                stop();
+                setPatternId(e.target.value as CompingPatternId);
+              }}
+            >
+              {COMPING_PATTERNS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.feel})
+                </option>
+              ))}
+            </select>
+          </label>
+        </aside>
+      </div>
+
+      {/* Parsed Chart Bars */}
+      <div className="timeline-strip">
+        {parsed.flatSteps.map((step) => (
+          <button
+            key={`ls-${step.index}-${step.symbol}`}
+            type="button"
+            className={`timeline-step ${step.index === activeStepIdx ? 'is-active' : ''}`}
+            onClick={() => {
+              stop();
+              setActiveStepIdx(step.index);
+              pianoEngine.playChord(
+                [step.bassMidi, ...step.rhMidis],
+                900,
+                18,
+                onPlaybackNotesChange,
+              );
+            }}
+          >
+            <span className="step-roman">{step.roman}</span>
+            <span className="step-symbol">{step.symbol}</span>
+            <span className="step-sub">{step.beats} beats</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

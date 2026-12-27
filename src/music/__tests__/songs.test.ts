@@ -12,8 +12,8 @@ import {
 } from '../songs';
 
 describe('songs & falling notes', () => {
-  it('defines 5 playable songs within C3–C6 bounds', () => {
-    expect(SONGS.length).toBe(5);
+  it('defines 8 playable songs within C3–C6 bounds', () => {
+    expect(SONGS.length).toBe(8);
     for (const song of SONGS) {
       expect(song.notes.length).toBeGreaterThan(10);
       for (const n of song.notes) {

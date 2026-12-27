@@ -54,7 +54,7 @@ describe('scales', () => {
 
 describe('lessons', () => {
   it('validates exact_midis, pitch_classes, sequence steps, and all 4 tracks', () => {
-    expect(LESSONS.length).toBe(14);
+    expect(LESSONS.length).toBe(16);
     const tracks = new Set(LESSONS.map((l) => l.track));
     expect(tracks.size).toBe(4);
     for (const lesson of LESSONS) {

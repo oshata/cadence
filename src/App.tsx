@@ -109,6 +109,8 @@ export function App() {
     currentCheckpoint: null,
   });
   const [songRestartToken, setSongRestartToken] = useState(0);
+  const [smartFitEnabled, setSmartFitEnabled] = useState(true);
+  const [smartFitFoldedCount, setSmartFitFoldedCount] = useState(0);
   const allSongs = useMemo(
     () => [...progress.importedSongs, ...SONGS],
     [progress.importedSongs],
@@ -615,6 +617,10 @@ export function App() {
             <FallingNotesControls
               session={songSession}
               importedSongs={progress.importedSongs}
+              smartFitEnabled={smartFitEnabled}
+              smartFitFoldedCount={smartFitFoldedCount}
+              layoutMode={layoutMode}
+              onToggleSmartFit={() => setSmartFitEnabled((v) => !v)}
               onImportMidiSong={addImportedSong}
               onDeleteImportedSong={(id) => {
                 deleteImportedSong(id);
@@ -798,12 +804,14 @@ export function App() {
                   song={activeSong}
                   mode={songSession.mode}
                   handFilter={songSession.handFilter}
+                  smartFitEnabled={smartFitEnabled}
                   tempoScale={songSession.tempoScale}
                   isPlaying={songSession.isPlaying}
                   restartToken={songRestartToken}
                   startMidi={startMidi}
                   layoutMode={layoutMode}
                   activeNotes={activeNotes}
+                  onSmartFitInfo={setSmartFitFoldedCount}
                   onProgressUpdate={handleSongProgress}
                   onPlaybackNotesChange={setPlaybackNotes}
                   onFinished={handleSongFinished}

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
-import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
+import {
+  COMPING_PATTERNS,
+  evaluateTimingOffset,
+  generateCompingEvents,
+  type CompingPatternId,
+  type TimingFeedback,
+} from '../music/comping';
 import {
   PROGRESSIONS,
   createCustomProgressionStep,
@@ -11,6 +17,8 @@ import {
 } from '../music/progressions';
 import type { SongDef } from '../music/songs';
 import { CHROMATIC_ROOTS, type ChordQualityId, normalizePc } from '../music/theory';
+import { LeadSheetStudio } from './LeadSheetStudio';
+import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
 
 interface ProgressionStudioProps {
   activeNotes: ReadonlySet<number>;
@@ -68,10 +76,11 @@ export function ProgressionStudio({
   onPlaybackNotesChange,
   onAnnounce,
 }: ProgressionStudioProps) {
-  const [subView, setSubView] = useState<'presets' | 'builder' | 'looper'>('presets');
+  const [subView, setSubView] = useState<'presets' | 'leadsheet' | 'builder' | 'looper'>('presets');
   const [progressionId, setProgressionId] = useState(PROGRESSIONS[0].id);
   const [keyRootPc, setKeyRootPc] = useState(initialKeyRootPc);
   const [voiceLed, setVoiceLed] = useState(true);
+  const [patternId, setPatternId] = useState<CompingPatternId>('ballad');
   const [bpm, setBpm] = useState(PROGRESSIONS[0].defaultBpm);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [currentBeatInBar, setCurrentBeatInBar] = useState(-1);
@@ -79,6 +88,11 @@ export function ProgressionStudio({
   const [metronomeOnly, setMetronomeOnly] = useState(false);
   const [playAlong, setPlayAlong] = useState(false);
   const [completedIndices, setCompletedIndices] = useState<number[]>([]);
+  const [timingFb, setTimingFb] = useState<TimingFeedback | null>(null);
+  const [timingStats, setTimingStats] = useState<{ total: number; onBeat: number }>({
+    total: 0,
+    onBeat: 0,
+  });
 
   // Custom builder draft state
   const [draftName, setDraftName] = useState('My Custom Loop');
@@ -94,14 +108,19 @@ export function ProgressionStudio({
   ]);
 
   const loopTimerRef = useRef<number | null>(null);
+  const compingTimersRef = useRef<number[]>([]);
   const metroTimerRef = useRef<number | null>(null);
   const advanceTimerRef = useRef<number | null>(null);
+  const lastBeatTimestampRef = useRef<number>(0);
+  const lastNoteSeqRef = useRef<number>(0);
   const bpmRef = useRef(bpm);
   const metronomeRef = useRef(metronomeEnabled);
+  const patternRef = useRef(patternId);
   const advanceLockRef = useRef(false);
 
   bpmRef.current = bpm;
   metronomeRef.current = metronomeEnabled;
+  patternRef.current = patternId;
 
   useEffect(() => {
     setKeyRootPc(initialKeyRootPc);
@@ -142,8 +161,34 @@ export function ProgressionStudio({
   const currentStep = resolved.steps[safeSelectedIndex] ?? resolved.steps[0];
 
   useEffect(() => {
-    onHighlightStep(currentStep);
-  }, [currentStep, onHighlightStep]);
+    if (subView !== 'leadsheet') {
+      onHighlightStep(currentStep);
+    }
+  }, [currentStep, onHighlightStep, subView]);
+
+  // Evaluate user rhythm timing when playing alongside an active loop or metronome
+  useEffect(() => {
+    if (!lastNoteEvent || lastNoteEvent.type !== 'on' || lastNoteEvent.seq === lastNoteSeqRef.current) {
+      return;
+    }
+    lastNoteSeqRef.current = lastNoteEvent.seq;
+    if ((!isPlaying && !metronomeOnly) || lastBeatTimestampRef.current === 0) return;
+
+    const beatMs = 60000 / bpmRef.current;
+    const elapsed = performance.now() - lastBeatTimestampRef.current;
+    const offset = elapsed > beatMs / 2 ? elapsed - beatMs : elapsed;
+    const fb = evaluateTimingOffset(offset);
+    setTimingFb(fb);
+    setTimingStats((prev) => ({
+      total: prev.total + 1,
+      onBeat: prev.onBeat + (fb.rating === 'perfect' || fb.rating === 'on-beat' ? 1 : 0),
+    }));
+  }, [isPlaying, lastNoteEvent, metronomeOnly]);
+
+  const clearCompingTimers = () => {
+    for (const id of compingTimersRef.current) window.clearTimeout(id);
+    compingTimersRef.current = [];
+  };
 
   const clearAdvanceTimer = () => {
     if (advanceTimerRef.current !== null) {
@@ -166,6 +211,7 @@ export function ProgressionStudio({
       window.clearTimeout(loopTimerRef.current);
       loopTimerRef.current = null;
     }
+    clearCompingTimers();
     clearAdvanceTimer();
     stopMetronomeOnly();
     setIsPlaying(false);
@@ -178,6 +224,7 @@ export function ProgressionStudio({
     return () => {
       if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
       if (metroTimerRef.current !== null) window.clearTimeout(metroTimerRef.current);
+      clearCompingTimers();
       clearAdvanceTimer();
       onPlaybackNotesChange([]);
     };
@@ -190,9 +237,11 @@ export function ProgressionStudio({
 
   const runLoopBeat = (stepIdx: number, beatIdx: number) => {
     const step = resolved.steps[stepIdx % resolved.steps.length];
+    const nextStep = resolved.steps[(stepIdx + 1) % resolved.steps.length];
     if (!step) return;
     const beatMs = 60000 / bpmRef.current;
 
+    lastBeatTimestampRef.current = performance.now();
     setSelectedIndex(step.index);
     setCurrentBeatInBar(beatIdx);
 
@@ -201,13 +250,24 @@ export function ProgressionStudio({
     }
 
     if (beatIdx === 0) {
-      const midis = [step.bassMidi, ...step.rhMidis];
-      pianoEngine.playChord(
-        midis,
-        Math.max(260, beatMs * step.beats * 0.85),
-        18,
-        onPlaybackNotesChange,
+      clearCompingTimers();
+      const events = generateCompingEvents(
+        step.bassMidi,
+        step.rhMidis,
+        nextStep.bassMidi,
+        patternRef.current,
+        step.beats,
       );
+      events.forEach((ev) => {
+        const tOn = window.setTimeout(() => {
+          for (const m of ev.midis) pianoEngine.noteOn(m, ev.velocity);
+          onPlaybackNotesChange(ev.midis);
+        }, ev.beatOffset * beatMs);
+        const tOff = window.setTimeout(() => {
+          for (const m of ev.midis) pianoEngine.noteOff(m);
+        }, (ev.beatOffset + ev.durationBeats) * beatMs);
+        compingTimersRef.current.push(tOn, tOff);
+      });
     }
 
     const nextBeat = beatIdx + 1;
@@ -228,6 +288,8 @@ export function ProgressionStudio({
     stopMetronomeOnly();
     setPlayAlong(false);
     setCompletedIndices([]);
+    setTimingFb(null);
+    setTimingStats({ total: 0, onBeat: 0 });
     setIsPlaying(true);
     onAnnounce(`Playing ${resolved.progression.name} in ${resolved.keyRootName}`);
     runLoopBeat(safeSelectedIndex, 0);
@@ -239,8 +301,11 @@ export function ProgressionStudio({
       return;
     }
     if (isPlaying) return;
+    setTimingFb(null);
+    setTimingStats({ total: 0, onBeat: 0 });
     setMetronomeOnly(true);
     const tickMetro = (beat: number) => {
+      lastBeatTimestampRef.current = performance.now();
       setCurrentBeatInBar(beat);
       pianoEngine.playMetronomeClick(beat === 0);
       metroTimerRef.current = window.setTimeout(() => {
@@ -279,7 +344,7 @@ export function ProgressionStudio({
   };
 
   useEffect(() => {
-    if (!playAlong || !currentStep || activeNotes.size === 0) {
+    if (!playAlong || subView === 'leadsheet' || !currentStep || activeNotes.size === 0) {
       if (activeNotes.size === 0) advanceLockRef.current = false;
       return;
     }
@@ -305,7 +370,7 @@ export function ProgressionStudio({
         if (nextIdx === 0) setCompletedIndices([]);
       }, 420);
     }
-  }, [activeNotes, currentStep, onAnnounce, playAlong, resolved.progression.name, resolved.steps]);
+  }, [activeNotes, currentStep, onAnnounce, playAlong, resolved.progression.name, resolved.steps, subView]);
 
   const addDraftStep = () => {
     setDraftSteps((prev) => [
@@ -350,11 +415,13 @@ export function ProgressionStudio({
 
   const savedSemitones = Math.max(0, rootPosComparison.totalMovement - resolved.totalMovement);
   const beatCount = Math.max(4, currentStep?.beats ?? 4);
+  const onBeatPct =
+    timingStats.total > 0 ? Math.round((timingStats.onBeat / timingStats.total) * 100) : 0;
 
   return (
     <div className="section-stack">
       <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-        <div className="sub-switcher" role="group" aria-label="Progression view">
+        <div className="sub-switcher" role="group" aria-label="Progression view" style={{ flexWrap: 'wrap' }}>
           <button
             type="button"
             className="chip"
@@ -365,6 +432,17 @@ export function ProgressionStudio({
             }}
           >
             Presets &amp; Saved ({allProgressions.length})
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={subView === 'leadsheet'}
+            onClick={() => {
+              stopLoop();
+              setSubView('leadsheet');
+            }}
+          >
+            Lead Sheets
           </button>
           <button
             type="button"
@@ -421,7 +499,15 @@ export function ProgressionStudio({
         </div>
       </div>
 
-      {subView === 'looper' ? (
+      {subView === 'leadsheet' ? (
+        <LeadSheetStudio
+          bpm={bpm}
+          onBpmChange={setBpm}
+          onHighlightStep={onHighlightStep}
+          onPlaybackNotesChange={onPlaybackNotesChange}
+          onAnnounce={onAnnounce}
+        />
+      ) : subView === 'looper' ? (
         <PhraseLooper
           bpm={bpm}
           metronomeEnabled={metronomeEnabled}
@@ -433,285 +519,306 @@ export function ProgressionStudio({
         />
       ) : (
         <>
-      <div className="explorer-grid">
-        <div className="section-stack">
-          {subView === 'presets' ? (
-            <div className="field-block">
-              <span className="field-label">1. Choose Progression</span>
-              <div className="progression-presets">
-                {allProgressions.map((p) => {
-                  const isCustom = p.id.startsWith('custom-');
-                  return (
-                    <div key={p.id} className="preset-card-wrap">
-                      <button
-                        type="button"
-                        className="preset-card"
-                        aria-pressed={progressionId === p.id}
-                        onClick={() => handleSelectProgression(p.id)}
+          <div className="explorer-grid">
+            <div className="section-stack">
+              {subView === 'presets' ? (
+                <div className="field-block">
+                  <span className="field-label">1. Choose Progression</span>
+                  <div className="progression-presets">
+                    {allProgressions.map((p) => {
+                      const isCustom = p.id.startsWith('custom-');
+                      return (
+                        <div key={p.id} className="preset-card-wrap">
+                          <button
+                            type="button"
+                            className="preset-card"
+                            aria-pressed={progressionId === p.id}
+                            onClick={() => handleSelectProgression(p.id)}
+                          >
+                            <span className="preset-genre">{p.genre}</span>
+                            <span className="preset-name">{p.name}</span>
+                            <span className="preset-roman">
+                              {p.steps.map((s) => s.roman).join(' – ')}
+                            </span>
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger preset-del-btn"
+                              aria-label={`Delete ${p.name}`}
+                              onClick={() => {
+                                onDeleteCustomProgression(p.id);
+                                if (progressionId === p.id) {
+                                  setProgressionId(PROGRESSIONS[0].id);
+                                }
+                              }}
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="info-card builder-card">
+                  <div className="controls-row">
+                    <label className="control-field" htmlFor="draft-name" style={{ flex: '1 1 180px' }}>
+                      <span>Name</span>
+                      <input
+                        id="draft-name"
+                        type="text"
+                        className="text-input"
+                        value={draftName}
+                        onChange={(e) => setDraftName(e.target.value)}
+                        maxLength={40}
+                      />
+                    </label>
+                    <label className="control-field" htmlFor="draft-mode">
+                      <span>Mode</span>
+                      <select
+                        id="draft-mode"
+                        value={draftMode}
+                        onChange={(e) => setDraftMode(e.target.value as 'major' | 'minor')}
                       >
-                        <span className="preset-genre">{p.genre}</span>
-                        <span className="preset-name">{p.name}</span>
-                        <span className="preset-roman">
-                          {p.steps.map((s) => s.roman).join(' – ')}
-                        </span>
-                      </button>
-                      {isCustom && (
+                        <option value="major">Major</option>
+                        <option value="minor">Minor</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="controls-row">
+                    <label className="control-field" htmlFor="builder-degree">
+                      <span>Degree</span>
+                      <select
+                        id="builder-degree"
+                        value={draftDegree}
+                        onChange={(e) => setDraftDegree(Number(e.target.value))}
+                      >
+                        {BUILDER_DEGREES.map((d) => (
+                          <option key={d.semitones} value={d.semitones}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="control-field" htmlFor="builder-quality">
+                      <span>Quality</span>
+                      <select
+                        id="builder-quality"
+                        value={draftQuality}
+                        onChange={(e) => setDraftQuality(e.target.value as ChordQualityId)}
+                      >
+                        {BUILDER_QUALITIES.map((q) => (
+                          <option key={q.id} value={q.id}>
+                            {q.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="control-field" htmlFor="builder-beats">
+                      <span>Beats</span>
+                      <select
+                        id="builder-beats"
+                        value={draftBeats}
+                        onChange={(e) => setDraftBeats(Number(e.target.value))}
+                      >
+                        <option value={2}>2</option>
+                        <option value={4}>4</option>
+                        <option value={8}>8</option>
+                      </select>
+                    </label>
+
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={addDraftStep}>
+                      + Add Chord
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveDraft}>
+                      Save Loop
+                    </button>
+                  </div>
+
+                  <div className="builder-steps-list">
+                    {draftSteps.map((st, idx) => (
+                      <div key={`${idx}-${st.roman}`} className="builder-step-pill">
+                        <strong>{st.roman}</strong>
+                        <span className="muted">{st.beats}b</span>
                         <button
                           type="button"
-                          className="btn btn-sm btn-danger preset-del-btn"
-                          aria-label={`Delete ${p.name}`}
-                          onClick={() => {
-                            onDeleteCustomProgression(p.id);
-                            if (progressionId === p.id) {
-                              setProgressionId(PROGRESSIONS[0].id);
-                            }
-                          }}
+                          className="mini-icon-btn"
+                          aria-label={`Move step ${idx + 1} left`}
+                          disabled={idx === 0}
+                          onClick={() => moveDraftStep(idx, -1)}
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          className="mini-icon-btn"
+                          aria-label={`Move step ${idx + 1} right`}
+                          disabled={idx === draftSteps.length - 1}
+                          onClick={() => moveDraftStep(idx, 1)}
+                        >
+                          →
+                        </button>
+                        <button
+                          type="button"
+                          className="mini-icon-btn"
+                          aria-label={`Remove step ${idx + 1}`}
+                          disabled={draftSteps.length <= 1}
+                          onClick={() => removeDraftStep(idx)}
                         >
                           ✕
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="field-block">
+                <span className="field-label">2. Key Center</span>
+                <div className="chip-group" role="group" aria-label="Progression key">
+                  {CHROMATIC_ROOTS.map((r) => (
+                    <button
+                      key={r.pc}
+                      type="button"
+                      className="chip"
+                      aria-pressed={keyRootPc === r.pc}
+                      onClick={() => handleSelectKey(r.pc)}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          ) : (
-            <div className="info-card builder-card">
+
+            <aside className="info-card" aria-label="Progression controls">
+              <div>
+                <h2 className="chord-title-lg" style={{ fontSize: '1.5rem' }}>
+                  {resolved.progression.name} in {resolved.keyRootName}
+                  {resolved.progression.mode === 'minor' ? 'm' : ''}
+                </h2>
+                <p className="muted">{resolved.progression.description}</p>
+              </div>
+
               <div className="controls-row">
-                <label className="control-field" htmlFor="draft-name" style={{ flex: '1 1 180px' }}>
-                  <span>Name</span>
+                <button type="button" className="btn btn-primary" onClick={togglePlay}>
+                  {isPlaying ? '■ Stop Loop' : '▶ Play Loop'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-toggle"
+                  aria-pressed={playAlong}
+                  onClick={togglePlayAlong}
+                >
+                  {playAlong ? 'Exit Play-Along' : 'Wait-for-Me Play-Along'}
+                </button>
+              </div>
+
+              <div className="controls-row">
+                <label className="control-field" htmlFor="comping-select">
+                  <span>Rhythm</span>
+                  <select
+                    id="comping-select"
+                    value={patternId}
+                    onChange={(e) => setPatternId(e.target.value as CompingPatternId)}
+                  >
+                    {COMPING_PATTERNS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label} ({p.feel})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="control-field" htmlFor="bpm-slider">
+                  <span>{bpm} BPM</span>
                   <input
-                    id="draft-name"
-                    type="text"
-                    className="text-input"
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    maxLength={40}
+                    id="bpm-slider"
+                    type="range"
+                    min="60"
+                    max="160"
+                    step="2"
+                    value={bpm}
+                    onChange={(e) => setBpm(Number(e.target.value))}
                   />
                 </label>
-                <label className="control-field" htmlFor="draft-mode">
-                  <span>Mode</span>
-                  <select
-                    id="draft-mode"
-                    value={draftMode}
-                    onChange={(e) => setDraftMode(e.target.value as 'major' | 'minor')}
-                  >
-                    <option value="major">Major</option>
-                    <option value="minor">Minor</option>
-                  </select>
-                </label>
               </div>
 
               <div className="controls-row">
-                <label className="control-field" htmlFor="builder-degree">
-                  <span>Degree</span>
-                  <select
-                    id="builder-degree"
-                    value={draftDegree}
-                    onChange={(e) => setDraftDegree(Number(e.target.value))}
-                  >
-                    {BUILDER_DEGREES.map((d) => (
-                      <option key={d.semitones} value={d.semitones}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="control-field" htmlFor="builder-quality">
-                  <span>Quality</span>
-                  <select
-                    id="builder-quality"
-                    value={draftQuality}
-                    onChange={(e) => setDraftQuality(e.target.value as ChordQualityId)}
-                  >
-                    {BUILDER_QUALITIES.map((q) => (
-                      <option key={q.id} value={q.id}>
-                        {q.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="control-field" htmlFor="builder-beats">
-                  <span>Beats</span>
-                  <select
-                    id="builder-beats"
-                    value={draftBeats}
-                    onChange={(e) => setDraftBeats(Number(e.target.value))}
-                  >
-                    <option value={2}>2</option>
-                    <option value={4}>4</option>
-                    <option value={8}>8</option>
-                  </select>
-                </label>
-
-                <button type="button" className="btn btn-secondary btn-sm" onClick={addDraftStep}>
-                  + Add Chord
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveDraft}>
-                  Save Loop
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={voiceLed}
+                  onClick={() => {
+                    stopLoop();
+                    setVoiceLed((v) => !v);
+                  }}
+                >
+                  Smooth Voice Leading: {voiceLed ? 'On' : 'Off'}
                 </button>
               </div>
 
-              <div className="builder-steps-list">
-                {draftSteps.map((st, idx) => (
-                  <div key={`${idx}-${st.roman}`} className="builder-step-pill">
-                    <strong>{st.roman}</strong>
-                    <span className="muted">{st.beats}b</span>
-                    <button
-                      type="button"
-                      className="mini-icon-btn"
-                      aria-label={`Move step ${idx + 1} left`}
-                      disabled={idx === 0}
-                      onClick={() => moveDraftStep(idx, -1)}
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-icon-btn"
-                      aria-label={`Move step ${idx + 1} right`}
-                      disabled={idx === draftSteps.length - 1}
-                      onClick={() => moveDraftStep(idx, 1)}
-                    >
-                      →
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-icon-btn"
-                      aria-label={`Remove step ${idx + 1}`}
-                      disabled={draftSteps.length <= 1}
-                      onClick={() => removeDraftStep(idx)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+              {(isPlaying || metronomeOnly) && timingFb && (
+                <div className={`timing-pill is-${timingFb.rating}`}>
+                  <span>{timingFb.label}</span>
+                  <span className="muted">· {onBeatPct}% on-beat</span>
+                </div>
+              )}
+
+              <p className="muted" style={{ fontSize: '0.8rem' }}>
+                {voiceLed
+                  ? `Right-hand travel: ${resolved.totalMovement} semitones (saves ${savedSemitones} vs root position).`
+                  : `Root-position travel: ${resolved.totalMovement} semitones. Turn on Smooth Voice Leading to reduce jumps.`}
+              </p>
+
+              {playAlong && currentStep && (
+                <div className="feedback-banner is-info">
+                  <span aria-hidden="true">♪</span>
+                  <span>
+                    Step {currentStep.index + 1}/{resolved.steps.length}: Play{' '}
+                    <strong>{currentStep.symbol}</strong> ({currentStep.roman}) on the highlighted keys.
+                  </span>
+                </div>
+              )}
+            </aside>
+          </div>
 
           <div className="field-block">
-            <span className="field-label">2. Key Center</span>
-            <div className="chip-group" role="group" aria-label="Progression key">
-              {CHROMATIC_ROOTS.map((r) => (
-                <button
-                  key={r.pc}
-                  type="button"
-                  className="chip"
-                  aria-pressed={keyRootPc === r.pc}
-                  onClick={() => handleSelectKey(r.pc)}
-                >
-                  {r.label}
-                </button>
-              ))}
+            <span className="field-label">Chord Sequence (click any bar to preview)</span>
+            <div className="timeline-strip">
+              {resolved.steps.map((step) => {
+                const isActive = step.index === safeSelectedIndex;
+                const isDone = completedIndices.includes(step.index);
+                return (
+                  <button
+                    key={`${step.index}-${step.roman}`}
+                    type="button"
+                    className={`timeline-step ${isActive ? 'is-active' : ''} ${isDone ? 'is-done' : ''}`}
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => {
+                      stopLoop();
+                      setSelectedIndex(step.index);
+                      previewStep(step);
+                    }}
+                  >
+                    <span className="step-roman">
+                      {isDone ? '✓ ' : ''}
+                      {step.roman}
+                    </span>
+                    <span className="step-symbol">{step.symbol}</span>
+                    <span className="step-sub">
+                      {step.inversion > 0 ? `Inv ${step.inversion}` : 'Root'} · {step.beats} beats
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
-
-        <aside className="info-card" aria-label="Progression controls">
-          <div>
-            <h2 className="chord-title-lg" style={{ fontSize: '1.5rem' }}>
-              {resolved.progression.name} in {resolved.keyRootName}
-              {resolved.progression.mode === 'minor' ? 'm' : ''}
-            </h2>
-            <p className="muted">{resolved.progression.description}</p>
-          </div>
-
-          <div className="controls-row">
-            <button type="button" className="btn btn-primary" onClick={togglePlay}>
-              {isPlaying ? '■ Stop Loop' : '▶ Play Loop'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-toggle"
-              aria-pressed={playAlong}
-              onClick={togglePlayAlong}
-            >
-              {playAlong ? 'Exit Play-Along' : 'Wait-for-Me Play-Along'}
-            </button>
-          </div>
-
-          <div className="controls-row">
-            <label className="control-field" htmlFor="bpm-slider">
-              <span>Tempo: {bpm} BPM</span>
-              <input
-                id="bpm-slider"
-                type="range"
-                min="60"
-                max="160"
-                step="2"
-                value={bpm}
-                onChange={(e) => setBpm(Number(e.target.value))}
-              />
-            </label>
-          </div>
-
-          <div className="controls-row">
-            <button
-              type="button"
-              className="btn btn-sm btn-toggle"
-              aria-pressed={voiceLed}
-              onClick={() => {
-                stopLoop();
-                setVoiceLed((v) => !v);
-              }}
-            >
-              Smooth Voice Leading: {voiceLed ? 'On' : 'Off'}
-            </button>
-          </div>
-
-          <p className="muted" style={{ fontSize: '0.82rem' }}>
-            {voiceLed
-              ? `Right-hand travel: ${resolved.totalMovement} semitones (saves ${savedSemitones} vs root position).`
-              : `Root-position travel: ${resolved.totalMovement} semitones. Turn on Smooth Voice Leading to reduce jumps.`}
-          </p>
-
-          {playAlong && currentStep && (
-            <div className="feedback-banner is-info">
-              <span aria-hidden="true">♪</span>
-              <span>
-                Step {currentStep.index + 1}/{resolved.steps.length}: Play{' '}
-                <strong>{currentStep.symbol}</strong> ({currentStep.roman}) on the highlighted keys.
-              </span>
-            </div>
-          )}
-        </aside>
-      </div>
-
-      {/* Progression Timeline Strip */}
-      <div className="field-block">
-        <span className="field-label">Chord Sequence (click any bar to preview)</span>
-        <div className="timeline-strip">
-          {resolved.steps.map((step) => {
-            const isActive = step.index === safeSelectedIndex;
-            const isDone = completedIndices.includes(step.index);
-            return (
-              <button
-                key={`${step.index}-${step.roman}`}
-                type="button"
-                className={`timeline-step ${isActive ? 'is-active' : ''} ${isDone ? 'is-done' : ''}`}
-                aria-current={isActive ? 'step' : undefined}
-                onClick={() => {
-                  stopLoop();
-                  setSelectedIndex(step.index);
-                  previewStep(step);
-                }}
-              >
-                <span className="step-roman">
-                  {isDone ? '✓ ' : ''}
-                  {step.roman}
-                </span>
-                <span className="step-symbol">{step.symbol}</span>
-                <span className="step-sub">
-                  {step.inversion > 0 ? `Inv ${step.inversion}` : 'Root'} · {step.beats} beats
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
         </>
       )}
     </div>

@@ -212,6 +212,83 @@ for (const bar of jazzBars) {
   addChord(AUTUMN_JAZZ, bar.rh, bar.beat + 2.5, 1.2, 'rh');
 }
 
+const CRYSTAL_PRELUDE: SongNoteEvent[] = [];
+const crystalChords: { bass: number; arp: number[]; beat: number; label: string }[] = [
+  { bass: 48, arp: [60, 62, 64, 67], beat: 0, label: 'Cadd9' },
+  { bass: 57, arp: [60, 64, 67, 71], beat: 4, label: 'Am9' },
+  { bass: 53, arp: [60, 65, 67, 69], beat: 8, label: 'Fadd9' },
+  { bass: 55, arp: [60, 62, 67, 72], beat: 12, label: 'Gsus4' },
+  { bass: 48, arp: [60, 62, 64, 67], beat: 16, label: 'Cadd9' },
+  { bass: 56, arp: [60, 63, 68, 72], beat: 20, label: 'A♭' },
+  { bass: 58, arp: [62, 65, 70, 74], beat: 24, label: 'B♭' },
+  { bass: 48, arp: [60, 64, 67, 74], beat: 28, label: 'Cadd9' },
+];
+for (const c of crystalChords) {
+  CRYSTAL_PRELUDE.push({ midi: c.bass, startBeat: c.beat, durationBeats: 3.6, hand: 'lh', label: c.label });
+  const pattern = [c.arp[0], c.arp[1], c.arp[2], c.arp[3], c.arp[2], c.arp[1], c.arp[3], c.arp[2]];
+  pattern.forEach((m, i) => {
+    CRYSTAL_PRELUDE.push({ midi: m, startBeat: c.beat + i * 0.5, durationBeats: 0.45, hand: 'rh' });
+  });
+}
+
+const CHRONO_WALTZ: SongNoteEvent[] = [
+  // Original D Dorian 3/4 waltz melody (RH)
+  { midi: 69, startBeat: 0, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 1, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 2, durationBeats: 1, hand: 'rh' },
+  { midi: 77, startBeat: 3, durationBeats: 2, hand: 'rh' },
+  { midi: 76, startBeat: 5, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 6, durationBeats: 1.5, hand: 'rh' },
+  { midi: 72, startBeat: 7.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 8, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 9, durationBeats: 2, hand: 'rh' },
+  { midi: 69, startBeat: 11, durationBeats: 1, hand: 'rh' },
+  { midi: 67, startBeat: 12, durationBeats: 1, hand: 'rh' },
+  { midi: 69, startBeat: 13, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 14, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 15, durationBeats: 2, hand: 'rh' },
+  { midi: 72, startBeat: 17, durationBeats: 1, hand: 'rh' },
+  { midi: 69, startBeat: 18, durationBeats: 3, hand: 'rh' },
+  { midi: 69, startBeat: 21, durationBeats: 3, hand: 'rh' },
+];
+const chronoLh: { bass: number; chord: number[]; beat: number; label: string }[] = [
+  { bass: 50, chord: [57, 62, 65], beat: 0, label: 'Dm' },
+  { bass: 48, chord: [55, 60, 64], beat: 3, label: 'C' },
+  { bass: 58, chord: [62, 65], beat: 6, label: 'B♭' },
+  { bass: 55, chord: [59, 62, 65], beat: 9, label: 'G7' },
+  { bass: 53, chord: [57, 60, 64], beat: 12, label: 'Fmaj7' },
+  { bass: 48, chord: [55, 60, 64], beat: 15, label: 'C' },
+  { bass: 50, chord: [57, 62, 65], beat: 18, label: 'Dm' },
+  { bass: 50, chord: [57, 62, 65], beat: 21, label: 'Dm' },
+];
+for (const bar of chronoLh) {
+  CHRONO_WALTZ.push({ midi: bar.bass, startBeat: bar.beat, durationBeats: 0.9, hand: 'lh', label: bar.label });
+  addChord(CHRONO_WALTZ, bar.chord, bar.beat + 1, 0.7, 'lh');
+  addChord(CHRONO_WALTZ, bar.chord, bar.beat + 2, 0.7, 'lh');
+}
+
+const AIRSHIP_OVERTURE: SongNoteEvent[] = [
+  { midi: 60, startBeat: 0, durationBeats: 1, hand: 'rh' },
+  { midi: 67, startBeat: 1, durationBeats: 1.5, hand: 'rh' },
+  { midi: 69, startBeat: 2.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 72, startBeat: 3, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 4, durationBeats: 1, hand: 'rh' },
+  { midi: 67, startBeat: 5, durationBeats: 1, hand: 'rh' },
+  { midi: 69, startBeat: 6, durationBeats: 2, hand: 'rh' },
+  { midi: 68, startBeat: 8, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 9, durationBeats: 1, hand: 'rh' },
+  { midi: 75, startBeat: 10, durationBeats: 2, hand: 'rh' },
+  { midi: 74, startBeat: 12, durationBeats: 1, hand: 'rh' },
+  { midi: 77, startBeat: 13, durationBeats: 1, hand: 'rh' },
+  { midi: 79, startBeat: 14, durationBeats: 2, hand: 'rh' },
+  { midi: 76, startBeat: 16, durationBeats: 4, hand: 'rh' },
+];
+addChord(AIRSHIP_OVERTURE, [48, 52, 55], 0, 4, 'lh', 'C');
+addChord(AIRSHIP_OVERTURE, [55, 59, 62], 4, 4, 'lh', 'G');
+addChord(AIRSHIP_OVERTURE, [56, 60, 63], 8, 4, 'lh', 'A♭ (♭VI)');
+addChord(AIRSHIP_OVERTURE, [58, 62, 65], 12, 4, 'lh', 'B♭ (♭VII)');
+addChord(AIRSHIP_OVERTURE, [48, 52, 55, 60], 16, 4, 'lh', 'C (I)');
+
 export const SONGS: readonly SongDef[] = [
   {
     id: 'ode-to-joy',
@@ -262,6 +339,36 @@ export const SONGS: readonly SongDef[] = [
     bpm: 90,
     totalBeats: 32,
     notes: AUTUMN_JAZZ,
+  },
+  {
+    id: 'crystal-prelude',
+    title: 'Crystal Prelude (RPG)',
+    composer: 'Original JRPG Etude',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: 92,
+    totalBeats: 32,
+    notes: CRYSTAL_PRELUDE,
+  },
+  {
+    id: 'chrono-waltz',
+    title: 'Chrono Waltz (3/4)',
+    composer: 'Original JRPG Etude',
+    keyLabel: 'D Dorian',
+    level: 'Intermediate',
+    bpm: 112,
+    totalBeats: 24,
+    notes: CHRONO_WALTZ,
+  },
+  {
+    id: 'airship-overture',
+    title: 'Airship Overture',
+    composer: 'Original JRPG Etude',
+    keyLabel: 'C Major (♭VI–♭VII–I)',
+    level: 'Intermediate',
+    bpm: 108,
+    totalBeats: 20,
+    notes: AIRSHIP_OVERTURE,
   },
 ];
 

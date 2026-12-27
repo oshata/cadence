@@ -1113,8 +1113,8 @@
 
   .subs-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.65rem;
   }
 
   .sub-card {
@@ -1192,6 +1192,78 @@
     input[type="range"] {
       inline-size: 100%;
     }
+  }
+
+  /* Lead Sheets, Rhythm Timing Feedback & Sight-Reading Phrase Staff */
+  .lead-sheet-input {
+    inline-size: 100%;
+    padding: 0.65rem 0.8rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-elevated);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  .timing-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-subtle);
+
+    &.is-perfect,
+    &.is-on-beat {
+      background-color: var(--color-success-tint);
+      border-color: var(--color-success);
+    }
+
+    &.is-early,
+    &.is-late {
+      background-color: var(--color-accent-tint);
+      border-color: var(--color-accent);
+    }
+  }
+
+  .phrase-staff-svg {
+    inline-size: 100%;
+    max-inline-size: 560px;
+    block-size: auto;
+    padding-inline: 0.5rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-ink);
+  }
+
+  .phrase-cursor-halo {
+    fill: var(--color-accent-tint);
+    stroke: var(--color-accent);
+    stroke-width: 1.8;
+  }
+
+  .phrase-note-current {
+    fill: var(--color-accent);
+    stroke: var(--color-ink);
+    stroke-width: 1.2;
+  }
+
+  .phrase-note-done {
+    fill: var(--color-success);
+    stroke: var(--color-ink);
+    stroke-width: 1;
+  }
+
+  .phrase-note-upcoming {
+    fill: var(--color-surface);
+    stroke: var(--color-ink);
+    stroke-width: 2;
   }
 
   @media (pointer: coarse) {

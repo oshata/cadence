@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import { computeKeyboardLayout, type KeyboardLayoutMode } from '../music/keyboardLayout';
 import { parseMidiFile } from '../music/midiFileParser';
+import { fitNotesToRange } from '../music/smartFit';
 import {
   SONGS,
   checkSongCheckpoint,
@@ -32,6 +33,10 @@ export interface SongSessionState {
 interface FallingNotesControlsProps {
   session: SongSessionState;
   importedSongs: readonly SongDef[];
+  smartFitEnabled: boolean;
+  smartFitFoldedCount: number;
+  layoutMode: KeyboardLayoutMode;
+  onToggleSmartFit: () => void;
   onImportMidiSong: (song: SongDef) => void;
   onDeleteImportedSong: (songId: string) => void;
   onSelectSong: (songId: string) => void;
@@ -45,6 +50,10 @@ interface FallingNotesControlsProps {
 export function FallingNotesControls({
   session,
   importedSongs,
+  smartFitEnabled,
+  smartFitFoldedCount,
+  layoutMode,
+  onToggleSmartFit,
   onImportMidiSong,
   onDeleteImportedSong,
   onSelectSong,
@@ -103,6 +112,11 @@ export function FallingNotesControls({
               />
             </label>
           </div>
+          <p className="muted" style={{ fontSize: '0.78rem' }}>
+            Want to learn Final Fantasy, Chrono Trigger, or pop piano songs? Import any local{' '}
+            <code>.mid</code> arrangement above — it stays private in your browser and works with
+            Wait-for-Me &amp; 27-Key Smart Fit.
+          </p>
           {importNotice && (
             <div className={`feedback-banner ${importNotice.kind === 'success' ? 'is-success' : 'is-error'}`}>
               <span aria-hidden="true">{importNotice.kind === 'success' ? '✓' : '✕'}</span>
@@ -188,6 +202,17 @@ export function FallingNotesControls({
               Left Hand
             </button>
           </div>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-toggle"
+            aria-pressed={smartFitEnabled}
+            onClick={onToggleSmartFit}
+          >
+            {layoutMode === '27-fm1' ? 'FM-1 Smart Fit' : 'Range Smart Fit'}:{' '}
+            {smartFitEnabled ? 'On' : 'Off'}
+            {smartFitEnabled && smartFitFoldedCount > 0 ? ` (${smartFitFoldedCount} folded)` : ''}
+          </button>
         </div>
       </div>
 
@@ -266,12 +291,14 @@ interface FallingNotesRollProps {
   song: SongDef;
   mode: SongPracticeMode;
   handFilter: HandFilter;
+  smartFitEnabled: boolean;
   tempoScale: number;
   isPlaying: boolean;
   restartToken: number;
   startMidi: number;
   layoutMode: KeyboardLayoutMode;
   activeNotes: ReadonlySet<number>;
+  onSmartFitInfo?: (foldedCount: number) => void;
   onProgressUpdate: (update: {
     currentBeat: number;
     matchedCount: number;
@@ -290,12 +317,14 @@ export function FallingNotesRoll({
   song,
   mode,
   handFilter,
+  smartFitEnabled,
   tempoScale,
   isPlaying,
   restartToken,
   startMidi,
   layoutMode,
   activeNotes,
+  onSmartFitInfo,
   onProgressUpdate,
   onPlaybackNotesChange,
   onFinished,
@@ -305,9 +334,19 @@ export function FallingNotesRoll({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [renderVisible, setRenderVisible] = useState(true);
 
-  const filteredNotes = useMemo(() => filterSongNotes(song, handFilter), [song, handFilter]);
-  const checkpoints = useMemo(() => groupSongCheckpoints(filteredNotes), [filteredNotes]);
   const layout = useMemo(() => computeKeyboardLayout(startMidi, layoutMode), [startMidi, layoutMode]);
+  const { filteredNotes, foldedCount } = useMemo(() => {
+    const base = filterSongNotes(song, handFilter);
+    if (!smartFitEnabled) return { filteredNotes: base, foldedCount: 0 };
+    const fitted = fitNotesToRange(base, layout.startMidi, layout.endMidi);
+    return { filteredNotes: fitted.notes, foldedCount: fitted.foldedCount };
+  }, [song, handFilter, smartFitEnabled, layout.startMidi, layout.endMidi]);
+
+  useEffect(() => {
+    onSmartFitInfo?.(foldedCount);
+  }, [foldedCount, onSmartFitInfo]);
+
+  const checkpoints = useMemo(() => groupSongCheckpoints(filteredNotes), [filteredNotes]);
 
   const beatRef = useRef(0);
   const checkpointIdxRef = useRef(0);
