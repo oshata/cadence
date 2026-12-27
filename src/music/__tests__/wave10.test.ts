@@ -30,10 +30,10 @@ describe('Wave 10: Live Improv & Soloing Playground', () => {
 });
 
 describe('Wave 10: Vaporwave/JRPG Song Pack & Easy Bass Arrangement', () => {
-  it('includes 19 built-in songs including 2 Vaporwave/City Pop and 12 JRPG etudes', () => {
-    expect(SONGS.length).toBe(19);
-    expect(SONGS.filter((s) => s.category === 'vaporwave').length).toBe(2);
-    expect(SONGS.filter((s) => s.category === 'jrpg').length).toBe(12);
+  it('includes at least 19 built-in songs including Vaporwave/City Pop and JRPG etudes', () => {
+    expect(SONGS.length).toBeGreaterThanOrEqual(22);
+    expect(SONGS.filter((s) => s.category === 'vaporwave').length).toBeGreaterThanOrEqual(3);
+    expect(SONGS.filter((s) => s.category === 'jrpg').length).toBeGreaterThanOrEqual(13);
     expect(SONGS.some((s) => s.id === 'midnight-mall-1989')).toBe(true);
     expect(SONGS.some((s) => s.id === 'melancholy-ruins-nocturne')).toBe(true);
   });

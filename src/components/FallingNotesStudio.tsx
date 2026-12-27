@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
-import { getNextSuggestion } from '../music/beginnerCoach';
+import { buildSongChunks, getNextSuggestion } from '../music/beginnerCoach';
 import {
   computeFlowAccuracy,
   createEmptyFlowScore,
@@ -161,7 +161,9 @@ export function FallingNotesControls({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SongSortMode>('default');
   const [simpleShowAll, setSimpleShowAll] = useState(false);
+  const [doneChunksBySong, setDoneChunksBySong] = useState<Record<string, number[]>>({});
   const wasFinishedRef = useRef(false);
+  const prevPassRef = useRef(0);
 
   useEffect(() => {
     if (simpleMode && session.finished && !wasFinishedRef.current) {
@@ -169,6 +171,19 @@ export function FallingNotesControls({
     }
     wasFinishedRef.current = session.finished;
   }, [session.finished, simpleMode]);
+
+  useEffect(() => {
+    if (simpleMode && session.loopEnabled && session.loopPassCount > prevPassRef.current) {
+      const partIdx = Math.max(0, Math.floor((session.loopStartBar - 1) / 4));
+      setDoneChunksBySong((prev) => {
+        const list = prev[session.songId] ?? [];
+        if (list.includes(partIdx)) return prev;
+        return { ...prev, [session.songId]: [...list, partIdx] };
+      });
+      pianoEngine.playSuccessChime();
+    }
+    prevPassRef.current = session.loopPassCount;
+  }, [session.loopEnabled, session.loopPassCount, session.loopStartBar, session.songId, simpleMode]);
   const allSongs = useMemo(() => [...importedSongs, ...SONGS], [importedSongs]);
   const favoriteSet = useMemo(() => new Set(favoriteSongIds), [favoriteSongIds]);
   const visibleSongs = useMemo(() => {
@@ -433,6 +448,51 @@ export function FallingNotesControls({
                 </div>
               )}
             </div>
+
+            {(() => {
+              const chunks = buildSongChunks(totalBars, 4);
+              if (chunks.length <= 1) return null;
+              const doneParts = doneChunksBySong[song.id] ?? [];
+              return (
+                <div className="field-block">
+                  <span className="field-label">Learn 4 Bars at a Time</span>
+                  <div className="sub-switcher chunk-parts-row" role="group" aria-label="Practice song in 4-bar parts">
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-pressed={!session.loopEnabled}
+                      onClick={() => {
+                        if (session.loopEnabled) onToggleLoop();
+                      }}
+                    >
+                      Full Song
+                    </button>
+                    {chunks.map((chunk) => {
+                      const active =
+                        session.loopEnabled &&
+                        safeStartBar === chunk.startBar &&
+                        safeEndBar === chunk.endBar;
+                      const done = doneParts.includes(chunk.index);
+                      return (
+                        <button
+                          key={chunk.label}
+                          type="button"
+                          className="chip"
+                          aria-pressed={active}
+                          onClick={() => {
+                            onLoopBarsChange(chunk.startBar, chunk.endBar);
+                            if (!session.loopEnabled) onToggleLoop();
+                          }}
+                        >
+                          {done ? '✓ ' : ''}
+                          {chunk.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="field-block">
               <div className="controls-row" style={{ justifyContent: 'space-between' }}>

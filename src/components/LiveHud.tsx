@@ -129,10 +129,27 @@ export function LiveHud({
   const [recSeconds, setRecSeconds] = useState(0);
   const [recordedTake, setRecordedTake] = useState<RecordedTake | null>(null);
   const [isReplaying, setIsReplaying] = useState(false);
+  const [beatPulseOn, setBeatPulseOn] = useState(false);
+  const [pulseBeat, setPulseBeat] = useState(0);
   const replayAudioRef = useRef<HTMLAudioElement | null>(null);
   const recTimerRef = useRef<number | null>(null);
 
   useEffect(() => pianoEngine.subscribeSampler(setSamplerProgress), []);
+
+  useEffect(() => {
+    if (!beatPulseOn) {
+      setPulseBeat(0);
+      return;
+    }
+    const msPerBeat = Math.round(60000 / Math.max(60, grooveBpm));
+    let step = 0;
+    setPulseBeat(0);
+    const id = window.setInterval(() => {
+      step = (step + 1) % 4;
+      setPulseBeat(step);
+    }, msPerBeat);
+    return () => window.clearInterval(id);
+  }, [beatPulseOn, grooveBpm]);
 
   useEffect(() => {
     return () => {
@@ -229,7 +246,21 @@ export function LiveHud({
       {simpleMode ? (
         <>
           <div className="hud-detector">
-            <span className="hud-label">What You&apos;re Playing</span>
+            <div className="controls-row" style={{ gap: '0.6rem' }}>
+              <span className="hud-label">What You&apos;re Playing</span>
+              {beatPulseOn && (
+                <span className="beat-pulse-dots" aria-label={`Visual beat pulse, beat ${pulseBeat + 1} of 4`}>
+                  {[0, 1, 2, 3].map((b) => (
+                    <span
+                      key={b}
+                      className={`beat-pulse-dot ${pulseBeat === b ? 'is-active' : ''} ${b === 0 ? 'is-downbeat' : ''}`}
+                    >
+                      {b + 1}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
             <div className="detected-symbol" style={{ fontSize: 'clamp(1.2rem, 1rem + 0.6vw, 1.5rem)' }}>
               {detected ? detected.fullName : sortedActive.length > 0 ? sortedActive.map((m) => formatMidiSimple(m).name).join(' · ') : 'Ready to Play'}
             </div>
@@ -575,6 +606,17 @@ export function LiveHud({
             </div>
 
             <div className="hud-popover-divider" />
+            <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+              <span className="field-label">Visual Beat Pulse (1–2–3–4)</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-toggle"
+                aria-pressed={beatPulseOn}
+                onClick={() => setBeatPulseOn((v) => !v)}
+              >
+                {beatPulseOn ? 'Pulse: On' : 'Pulse: Off'}
+              </button>
+            </div>
             <div className="controls-row" style={{ justifyContent: 'space-between' }}>
               <span className="field-label">Chill Backing Beat</span>
               <button

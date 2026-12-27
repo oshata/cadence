@@ -1769,9 +1769,13 @@ export function App() {
             onLabelModeChange={(m: LabelMode) => updatePreference('labelMode', m)}
             onToggleFingering={() => updatePreference('showFingering', !progress.showFingering)}
             onPresetChange={(p: PianoPreset) => {
+              pianoEngine.setPreset(p);
               updatePreference('preset', p);
               if (p === 'sampled') {
                 pianoEngine.preloadSampled();
+              }
+              if (progress.synthEnabled && !muted) {
+                pianoEngine.playChord([60, 64, 67], 680, 38);
               }
             }}
             onVolumeChange={(v) => {

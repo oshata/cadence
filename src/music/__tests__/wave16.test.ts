@@ -31,8 +31,8 @@ describe('Wave-16 Beginner Coaching, Smart Nudges & 4-Chord Loops', () => {
     expect(ok.noteStates.every((n) => n.hit)).toBe(true);
   });
 
-  it('defines 3 beginner 4-chord song loops and wraps next suggestions cleanly', () => {
-    expect(BEGINNER_SONG_LOOPS).toHaveLength(3);
+  it('defines 8 beginner 4-chord song loops and wraps next suggestions cleanly', () => {
+    expect(BEGINNER_SONG_LOOPS).toHaveLength(8);
     for (const loop of BEGINNER_SONG_LOOPS) {
       expect(loop.chords).toHaveLength(4);
       for (const ch of loop.chords) {

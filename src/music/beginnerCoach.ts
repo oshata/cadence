@@ -154,7 +154,112 @@ export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
       { rootPc: 9, qualityId: 'minor', label: 'A Minor', mood: 'Nostalgic' },
     ],
   },
+  {
+    id: 'ghibli-nostalgia',
+    name: 'Ghibli Nostalgia',
+    vibe: 'Warm, heartwarming anime storybook chords',
+    homePc: 0,
+    safeScalePcs: [0, 2, 4, 7, 9],
+    chords: [
+      { rootPc: 0, qualityId: 'major', label: 'C Major', mood: 'Warm' },
+      { rootPc: 4, qualityId: 'minor', label: 'E Minor', mood: 'Gentle' },
+      { rootPc: 5, qualityId: 'maj7', label: 'F Maj7', mood: 'Wistful' },
+      { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Hopeful' },
+    ],
+  },
+  {
+    id: 'synthwave-80s',
+    name: '80s Synthwave',
+    vibe: 'Driving neon night-drive progression',
+    homePc: 9,
+    safeScalePcs: [9, 0, 2, 4, 7],
+    chords: [
+      { rootPc: 9, qualityId: 'minor', label: 'A Minor', mood: 'Neon' },
+      { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Cruise' },
+      { rootPc: 5, qualityId: 'major', label: 'F Major', mood: 'Horizon' },
+      { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Lift' },
+    ],
+  },
+  {
+    id: 'lofi-study',
+    name: 'Lo-Fi Study',
+    vibe: 'Cozy rainy-day jazz-pop turnaround',
+    homePc: 0,
+    safeScalePcs: [0, 2, 4, 7, 9],
+    chords: [
+      { rootPc: 2, qualityId: 'minor', label: 'D Minor', mood: 'Mellow' },
+      { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Warm' },
+      { rootPc: 0, qualityId: 'maj7', label: 'C Maj7', mood: 'Dreamy' },
+      { rootPc: 9, qualityId: 'minor', label: 'A Minor', mood: 'Chill' },
+    ],
+  },
+  {
+    id: 'epic-boss',
+    name: 'Epic Boss Minor',
+    vibe: 'Dramatic heroic RPG battle chords',
+    homePc: 4,
+    safeScalePcs: [4, 7, 9, 11, 2], // E minor pentatonic
+    chords: [
+      { rootPc: 4, qualityId: 'minor', label: 'E Minor', mood: 'Heroic' },
+      { rootPc: 0, qualityId: 'major', label: 'C Major', mood: 'Bold' },
+      { rootPc: 2, qualityId: 'major', label: 'D Major', mood: 'Charge' },
+      { rootPc: 4, qualityId: 'minor', label: 'E Minor', mood: 'Strike' },
+    ],
+  },
+  {
+    id: 'sunny-acoustic',
+    name: 'Sunny Acoustic',
+    vibe: 'Feel-good campfire & indie-folk loop',
+    homePc: 7,
+    safeScalePcs: [7, 9, 11, 2, 4], // G major pentatonic
+    chords: [
+      { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Sunny' },
+      { rootPc: 2, qualityId: 'major', label: 'D Major', mood: 'Bright' },
+      { rootPc: 4, qualityId: 'minor', label: 'E Minor', mood: 'Heart' },
+      { rootPc: 0, qualityId: 'major', label: 'C Major', mood: 'Smile' },
+    ],
+  },
 ];
+
+export type JamSpeedId = 'slow' | 'medium' | 'upbeat';
+
+export const JAM_SPEEDS: readonly {
+  id: JamSpeedId;
+  label: string;
+  chordMs: number;
+  beatMs: number;
+}[] = [
+  { id: 'slow', label: 'Slow', chordMs: 2200, beatMs: 550 },
+  { id: 'medium', label: 'Medium', chordMs: 1700, beatMs: 425 },
+  { id: 'upbeat', label: 'Upbeat', chordMs: 1300, beatMs: 325 },
+];
+
+export interface SongChunkPart {
+  index: number;
+  label: string;
+  startBar: number;
+  endBar: number;
+}
+
+export function buildSongChunks(totalBars: number, barsPerChunk = 4): SongChunkPart[] {
+  const safeTotal = Math.max(1, Math.round(totalBars));
+  const safeSize = Math.max(1, Math.round(barsPerChunk));
+  const parts: SongChunkPart[] = [];
+  let start = 1;
+  let idx = 0;
+  while (start <= safeTotal) {
+    const end = Math.min(safeTotal, start + safeSize - 1);
+    parts.push({
+      index: idx,
+      label: `Part ${idx + 1}`,
+      startBar: start,
+      endBar: end,
+    });
+    start = end + 1;
+    idx += 1;
+  }
+  return parts;
+}
 
 export interface DailyPracticeGoalSummary {
   todaySeconds: number;

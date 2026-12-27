@@ -2715,6 +2715,54 @@
     display: none;
   }
 
+  /* Wave-18: Visual Beat Pulse Dots, Jam Speed Pills & Chunk Parts */
+  .beat-pulse-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+  }
+
+  .beat-pulse-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background-color: var(--color-surface);
+    color: var(--color-ink-muted);
+    border: 1px solid var(--color-border-strong);
+    transition: transform 90ms ease, background-color 90ms ease, color 90ms ease;
+
+    &.is-active {
+      background-color: var(--color-secondary);
+      color: var(--color-secondary-ink);
+      border-color: #ffffff;
+      box-shadow: var(--glow-secondary);
+
+      @media (prefers-reduced-motion: no-preference) {
+        transform: scale(1.12);
+      }
+    }
+
+    &.is-active.is-downbeat {
+      background-color: var(--color-accent);
+      color: var(--color-accent-ink);
+      box-shadow: var(--glow-accent);
+    }
+  }
+
+  .jam-speed-pills .chip,
+  .chunk-parts-row .chip {
+    min-block-size: 1.9rem;
+    padding-block: 0.22rem;
+    padding-inline: 0.6rem;
+    font-size: 0.76rem;
+  }
+
   .easy-mood-card {
     display: flex;
     flex-direction: column;

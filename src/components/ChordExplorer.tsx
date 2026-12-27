@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import {
   BEGINNER_SONG_LOOPS,
+  JAM_SPEEDS,
   evaluateBeginnerAttempt,
+  type JamSpeedId,
   type SafeJamGuide,
 } from '../music/beginnerCoach';
 import {
@@ -110,6 +112,8 @@ export function ChordExplorer({
   const [activeLoopId, setActiveLoopId] = useState(BEGINNER_SONG_LOOPS[0].id);
   const [loopJamActive, setLoopJamActive] = useState(false);
   const [safeJamRunning, setSafeJamRunning] = useState(false);
+  const [jamSpeedId, setJamSpeedId] = useState<JamSpeedId>('medium');
+  const [jamBeat, setJamBeat] = useState(0);
   const [handGuideSide, setHandGuideSide] = useState<'right' | 'left'>('right');
   const [loopStepIdx, setLoopStepIdx] = useState(0);
   const [loopDoneMsg, setLoopDoneMsg] = useState<string | null>(null);
@@ -151,39 +155,48 @@ export function ChordExplorer({
   const midiList = voicing.notes.map((n) => n.midi);
   const activeLoop =
     BEGINNER_SONG_LOOPS.find((l) => l.id === activeLoopId) ?? BEGINNER_SONG_LOOPS[0];
+  const activeJamSpeed =
+    JAM_SPEEDS.find((s) => s.id === jamSpeedId) ?? JAM_SPEEDS[1];
 
-  // No-Wrong-Notes Beginner Jam backing loop
+  // No-Wrong-Notes Beginner Jam backing loop synced to 4-beat visual pulse
   useEffect(() => {
     if (!simpleMode || !safeJamRunning) {
       if (safeJamIntervalRef.current !== null) {
         window.clearInterval(safeJamIntervalRef.current);
         safeJamIntervalRef.current = null;
       }
+      setJamBeat(0);
       onSafeJamGuide?.(null);
       return;
     }
 
-    let step = 0;
-    const playStep = () => {
-      const ch = activeLoop.chords[step % activeLoop.chords.length];
-      setLoopStepIdx(step % activeLoop.chords.length);
-      const built = buildChordVoicing(ch.rootPc, ch.qualityId, { baseOctave: 3 });
-      pianoEngine.playChord(
-        built.notes.map((n) => n.midi),
-        1650,
-        24,
-      );
-      onSafeJamGuide?.({
-        rootPc: activeLoop.homePc,
-        safePcs: new Set(activeLoop.safeScalePcs),
-        loopName: activeLoop.name,
-        chordLabel: ch.label,
-      });
-      step += 1;
+    let totalBeats = 0;
+    const tickBeat = () => {
+      const beatInBar = totalBeats % 4;
+      const chordIdx = Math.floor(totalBeats / 4) % activeLoop.chords.length;
+      setJamBeat(beatInBar);
+
+      if (beatInBar === 0) {
+        const ch = activeLoop.chords[chordIdx];
+        setLoopStepIdx(chordIdx);
+        const built = buildChordVoicing(ch.rootPc, ch.qualityId, { baseOctave: 3 });
+        pianoEngine.playChord(
+          built.notes.map((n) => n.midi),
+          Math.max(900, activeJamSpeed.chordMs - 140),
+          24,
+        );
+        onSafeJamGuide?.({
+          rootPc: activeLoop.homePc,
+          safePcs: new Set(activeLoop.safeScalePcs),
+          loopName: activeLoop.name,
+          chordLabel: ch.label,
+        });
+      }
+      totalBeats += 1;
     };
 
-    playStep();
-    safeJamIntervalRef.current = window.setInterval(playStep, 1850);
+    tickBeat();
+    safeJamIntervalRef.current = window.setInterval(tickBeat, activeJamSpeed.beatMs);
     return () => {
       if (safeJamIntervalRef.current !== null) {
         window.clearInterval(safeJamIntervalRef.current);
@@ -191,7 +204,7 @@ export function ChordExplorer({
       }
       onSafeJamGuide?.(null);
     };
-  }, [activeLoop, onSafeJamGuide, safeJamRunning, simpleMode]);
+  }, [activeJamSpeed.beatMs, activeJamSpeed.chordMs, activeLoop, onSafeJamGuide, safeJamRunning, simpleMode]);
 
   const simpleAttempt = useMemo(
     () => evaluateBeginnerAttempt(midiList, activeNotes, 'chord-pcs'),
@@ -529,15 +542,42 @@ export function ChordExplorer({
               >
                 {safeJamRunning ? '■ Stop Jam' : '✨ Jam Over Loop'}
               </button>
+              <div className="sub-switcher jam-speed-pills" role="group" aria-label="Jam speed">
+                {JAM_SPEEDS.map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={jamSpeedId === sp.id}
+                    onClick={() => setJamSpeedId(sp.id)}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {safeJamRunning && (
-            <div className="feedback-banner is-success" role="status">
-              <span aria-hidden="true">✨</span>
+            <div
+              className="feedback-banner is-success"
+              role="status"
+              style={{ justifyContent: 'space-between' }}
+            >
               <span>
-                <strong>No-Wrong-Notes Jam!</strong> Tap ANY glowing key on the piano below to
-                improvise a melody over <strong>{activeLoop.name}</strong> — every lit key sounds great!
+                <span aria-hidden="true">✨ </span>
+                <strong>No-Wrong-Notes Jam!</strong> Tap ANY glowing key below to improvise over{' '}
+                <strong>{activeLoop.name}</strong>!
+              </span>
+              <span className="beat-pulse-dots" aria-label={`Beat ${jamBeat + 1} of 4`}>
+                {[0, 1, 2, 3].map((b) => (
+                  <span
+                    key={b}
+                    className={`beat-pulse-dot ${jamBeat === b ? 'is-active' : ''} ${b === 0 ? 'is-downbeat' : ''}`}
+                  >
+                    {b + 1}
+                  </span>
+                ))}
               </span>
             </div>
           )}

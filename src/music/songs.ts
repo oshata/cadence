@@ -947,6 +947,158 @@ export const SONGS: readonly SongDef[] = [
     totalBeats: 32,
     notes: CROSSROADS_ARPEGGIO,
   },
+  {
+    id: 'starlight-fountain',
+    title: 'Starlight Fountain',
+    composer: 'Original Fantasy Arpeggio',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: 88,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: [
+      // Bar 1: Fmaj7 shimmering arpeggio
+      { midi: 53, startBeat: 0, durationBeats: 3.8, hand: 'lh', label: 'Fmaj7' },
+      { midi: 72, startBeat: 0, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 1, durationBeats: 0.9, hand: 'rh' },
+      { midi: 65, startBeat: 2, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 3, durationBeats: 0.9, hand: 'rh' },
+      // Bar 2: Em7
+      { midi: 52, startBeat: 4, durationBeats: 3.8, hand: 'lh', label: 'Em7' },
+      { midi: 71, startBeat: 4, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 5, durationBeats: 0.9, hand: 'rh' },
+      { midi: 64, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+      // Bar 3: Dm7
+      { midi: 50, startBeat: 8, durationBeats: 3.8, hand: 'lh', label: 'Dm7' },
+      { midi: 69, startBeat: 8, durationBeats: 0.9, hand: 'rh' },
+      { midi: 65, startBeat: 9, durationBeats: 0.9, hand: 'rh' },
+      { midi: 62, startBeat: 10, durationBeats: 0.9, hand: 'rh' },
+      { midi: 65, startBeat: 11, durationBeats: 0.9, hand: 'rh' },
+      // Bar 4: Cmaj7
+      { midi: 48, startBeat: 12, durationBeats: 3.8, hand: 'lh', label: 'Cmaj7' },
+      { midi: 67, startBeat: 12, durationBeats: 0.9, hand: 'rh' },
+      { midi: 64, startBeat: 13, durationBeats: 0.9, hand: 'rh' },
+      { midi: 60, startBeat: 14, durationBeats: 1.9, hand: 'rh' },
+      // Bar 5: F
+      { midi: 53, startBeat: 16, durationBeats: 3.8, hand: 'lh', label: 'F' },
+      { midi: 65, startBeat: 16, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 18, durationBeats: 0.9, hand: 'rh' },
+      { midi: 76, startBeat: 19, durationBeats: 0.9, hand: 'rh' },
+      // Bar 6: G
+      { midi: 55, startBeat: 20, durationBeats: 3.8, hand: 'lh', label: 'G' },
+      { midi: 74, startBeat: 20, durationBeats: 0.9, hand: 'rh' },
+      { midi: 71, startBeat: 21, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 22, durationBeats: 0.9, hand: 'rh' },
+      { midi: 71, startBeat: 23, durationBeats: 0.9, hand: 'rh' },
+      // Bar 7: Am
+      { midi: 57, startBeat: 24, durationBeats: 3.8, hand: 'lh', label: 'Am' },
+      { midi: 72, startBeat: 24, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 25, durationBeats: 0.9, hand: 'rh' },
+      { midi: 64, startBeat: 26, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 27, durationBeats: 0.9, hand: 'rh' },
+      // Bar 8: C resolve
+      { midi: 48, startBeat: 28, durationBeats: 3.8, hand: 'lh', label: 'C' },
+      { midi: 67, startBeat: 28, durationBeats: 1.4, hand: 'rh' },
+      { midi: 72, startBeat: 29.5, durationBeats: 2.3, hand: 'rh' },
+    ],
+  },
+  {
+    id: 'windmill-meadow-waltz',
+    title: 'Windmill Meadow Waltz',
+    composer: 'Original Studio Waltz',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: 102,
+    beatsPerBar: 3,
+    category: 'classic',
+    totalBeats: 24,
+    notes: [
+      // Bar 1: Fmaj7 (3/4)
+      { midi: 53, startBeat: 0, durationBeats: 2.8, hand: 'lh', label: 'Fmaj7' },
+      { midi: 69, startBeat: 0, durationBeats: 1.8, hand: 'rh' },
+      { midi: 72, startBeat: 2, durationBeats: 0.9, hand: 'rh' },
+      // Bar 2: G
+      { midi: 55, startBeat: 3, durationBeats: 2.8, hand: 'lh', label: 'G' },
+      { midi: 71, startBeat: 3, durationBeats: 1.8, hand: 'rh' },
+      { midi: 67, startBeat: 5, durationBeats: 0.9, hand: 'rh' },
+      // Bar 3: Em
+      { midi: 52, startBeat: 6, durationBeats: 2.8, hand: 'lh', label: 'Em' },
+      { midi: 67, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+      { midi: 69, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+      { midi: 71, startBeat: 8, durationBeats: 0.9, hand: 'rh' },
+      // Bar 4: Am
+      { midi: 57, startBeat: 9, durationBeats: 2.8, hand: 'lh', label: 'Am' },
+      { midi: 72, startBeat: 9, durationBeats: 2.7, hand: 'rh' },
+      // Bar 5: Dm
+      { midi: 50, startBeat: 12, durationBeats: 2.8, hand: 'lh', label: 'Dm' },
+      { midi: 69, startBeat: 12, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 13, durationBeats: 0.9, hand: 'rh' },
+      { midi: 65, startBeat: 14, durationBeats: 0.9, hand: 'rh' },
+      // Bar 6: G
+      { midi: 55, startBeat: 15, durationBeats: 2.8, hand: 'lh', label: 'G' },
+      { midi: 67, startBeat: 15, durationBeats: 1.8, hand: 'rh' },
+      { midi: 64, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+      // Bar 7: C
+      { midi: 48, startBeat: 18, durationBeats: 2.8, hand: 'lh', label: 'C' },
+      { midi: 62, startBeat: 18, durationBeats: 0.9, hand: 'rh' },
+      { midi: 64, startBeat: 19, durationBeats: 0.9, hand: 'rh' },
+      { midi: 67, startBeat: 20, durationBeats: 0.9, hand: 'rh' },
+      // Bar 8: C resolve
+      { midi: 48, startBeat: 21, durationBeats: 2.8, hand: 'lh', label: 'C' },
+      { midi: 60, startBeat: 21, durationBeats: 2.7, hand: 'rh' },
+    ],
+  },
+  {
+    id: 'rainy-window-lofi',
+    title: 'Rainy Window Lo-Fi',
+    composer: 'Original Chill Study Etude',
+    keyLabel: 'C Major',
+    level: 'Beginner',
+    bpm: 78,
+    beatsPerBar: 4,
+    category: 'vaporwave',
+    totalBeats: 32,
+    notes: [
+      // Bar 1: Dm7
+      { midi: 50, startBeat: 0, durationBeats: 3.8, hand: 'lh', label: 'Dm7' },
+      { midi: 65, startBeat: 0, durationBeats: 1.4, hand: 'rh' },
+      { midi: 69, startBeat: 1.5, durationBeats: 1.4, hand: 'rh' },
+      { midi: 67, startBeat: 3, durationBeats: 0.9, hand: 'rh' },
+      // Bar 2: G7
+      { midi: 55, startBeat: 4, durationBeats: 3.8, hand: 'lh', label: 'G7' },
+      { midi: 67, startBeat: 4, durationBeats: 1.8, hand: 'rh' },
+      { midi: 65, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+      { midi: 62, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+      // Bar 3: Cmaj7
+      { midi: 48, startBeat: 8, durationBeats: 3.8, hand: 'lh', label: 'Cmaj7' },
+      { midi: 64, startBeat: 8, durationBeats: 1.8, hand: 'rh' },
+      { midi: 67, startBeat: 10, durationBeats: 1.8, hand: 'rh' },
+      // Bar 4: Am7
+      { midi: 57, startBeat: 12, durationBeats: 3.8, hand: 'lh', label: 'Am7' },
+      { midi: 71, startBeat: 12, durationBeats: 1.4, hand: 'rh' },
+      { midi: 69, startBeat: 13.5, durationBeats: 2.3, hand: 'rh' },
+      // Bar 5: Dm7
+      { midi: 50, startBeat: 16, durationBeats: 3.8, hand: 'lh', label: 'Dm7' },
+      { midi: 69, startBeat: 16, durationBeats: 0.9, hand: 'rh' },
+      { midi: 72, startBeat: 17, durationBeats: 1.4, hand: 'rh' },
+      { midi: 69, startBeat: 18.5, durationBeats: 1.3, hand: 'rh' },
+      // Bar 6: G7
+      { midi: 55, startBeat: 20, durationBeats: 3.8, hand: 'lh', label: 'G7' },
+      { midi: 67, startBeat: 20, durationBeats: 1.4, hand: 'rh' },
+      { midi: 64, startBeat: 21.5, durationBeats: 1.4, hand: 'rh' },
+      { midi: 62, startBeat: 23, durationBeats: 0.9, hand: 'rh' },
+      // Bar 7: Fmaj7
+      { midi: 53, startBeat: 24, durationBeats: 3.8, hand: 'lh', label: 'Fmaj7' },
+      { midi: 64, startBeat: 24, durationBeats: 1.8, hand: 'rh' },
+      { midi: 62, startBeat: 26, durationBeats: 1.8, hand: 'rh' },
+      // Bar 8: Cmaj7 resolve
+      { midi: 48, startBeat: 28, durationBeats: 3.8, hand: 'lh', label: 'Cmaj7' },
+      { midi: 60, startBeat: 28, durationBeats: 3.6, hand: 'rh' },
+    ],
+  },
 ];
 
 export type SongArrangementMode = 'full' | 'easy';

@@ -35,14 +35,18 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
 
-    // Simple Mode: streamlined Sound & Keys popover (no pro FX rack clutter)
+    // Simple Mode: streamlined Sound & Keys popover (no pro FX rack clutter) + Visual Beat Pulse
     await page.getByRole('button', { name: /Sound & Keys/ }).click();
     await expect(page.locator('#hud-controls-popover')).toBeVisible();
     await expect(page.getByText('Labels on Keys')).toBeVisible();
+    await expect(page.getByText('Visual Beat Pulse (1–2–3–4)')).toBeVisible();
     await expect(page.getByText('Chill Backing Beat')).toBeVisible();
     await expect(page.getByText('Vaporwave FX Rack')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Pulse: Off' }).click();
+    await expect(page.getByRole('button', { name: 'Pulse: On' })).toBeVisible();
     await page.waitForTimeout(120);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-popover.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Pulse: On' }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
 
     // Simple Mode: Easy Chords (4 plain-English moods, Right/Left Hand Guide, No-Wrong-Notes Jam & Print Cheat Sheet)
@@ -57,9 +61,13 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Right', exact: true }).click();
     await expect(page.getByText('3. Play a Real 4-Chord Song Loop')).toBeVisible();
     await expect(page.getByRole('button', { name: 'JRPG Ballad' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ghibli Nostalgia' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '80s Synthwave' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upbeat', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Print Easy Cheat Sheet/ })).toBeVisible();
     await page.getByRole('button', { name: /Jam Over Loop/ }).click();
     await expect(page.getByText(/No-Wrong-Notes Jam!/)).toBeVisible();
+    await expect(page.locator('.beat-pulse-dots')).toBeVisible();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-jam.png`, fullPage: true });
     await page.getByRole('button', { name: /Stop Jam/ }).click();
@@ -67,10 +75,15 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
 
-    // Simple Mode: Play Songs (calm starter view + Two-Hand color legend)
+    // Simple Mode: Play Songs (calm starter view + Two-Hand color legend + Learn 4 Bars at a Time)
     await page.getByRole('tab', { name: 'Play Songs' }).click();
     await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
+    await expect(page.getByText('Learn 4 Bars at a Time')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Part 1' })).toBeVisible();
+    await page.getByRole('button', { name: 'Part 1' }).click();
+    await expect(page.getByRole('button', { name: 'Part 1' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Full Song' }).click();
     await page.getByRole('button', { name: 'Both Hands (Easy Bass)' }).click();
     await expect(page.getByText('Left Hand (Blue bars)')).toBeVisible();
     await page.getByRole('button', { name: 'One Hand (Easiest)' }).click();
