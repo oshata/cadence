@@ -7,21 +7,66 @@ import {
 import {
   SONGS,
   checkSongCheckpoint,
+  computeLoopBeatBounds,
+  computeNextAutoSpeed,
   filterSongNotes,
+  getSongBeatsPerBar,
+  getSongTotalBars,
   groupSongCheckpoints,
 } from '../songs';
 
 describe('songs & falling notes', () => {
-  it('defines 8 playable songs within C3–C6 bounds', () => {
-    expect(SONGS.length).toBe(8);
+  it('defines 14 playable songs including 9 original JRPG etudes within C3–C6 bounds', () => {
+    expect(SONGS.length).toBe(14);
+    const jrpgSongs = SONGS.filter((s) => s.category === 'jrpg');
+    expect(jrpgSongs.length).toBe(9);
     for (const song of SONGS) {
       expect(song.notes.length).toBeGreaterThan(10);
+      expect(getSongBeatsPerBar(song)).toBeGreaterThan(0);
       for (const n of song.notes) {
         expect(n.midi).toBeGreaterThanOrEqual(48);
         expect(n.midi).toBeLessThanOrEqual(84);
         expect(n.durationBeats).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('computes A–B loop bar bounds and auto-speed progression cleanly', () => {
+    const starlight = SONGS.find((s) => s.id === 'starlight-ballad')!;
+    expect(getSongTotalBars(starlight)).toBe(8);
+    expect(computeLoopBeatBounds(starlight, 2, 4)).toEqual({
+      startBar: 2,
+      endBar: 4,
+      startBeat: 4,
+      endBeat: 16,
+    });
+    // Clamps inverted / out-of-range bars safely
+    expect(computeLoopBeatBounds(starlight, 0, 99)).toEqual({
+      startBar: 1,
+      endBar: 8,
+      startBeat: 0,
+      endBeat: 32,
+    });
+    expect(computeLoopBeatBounds(starlight, 6, 3)).toEqual({
+      startBar: 6,
+      endBar: 6,
+      startBeat: 20,
+      endBeat: 24,
+    });
+
+    const waltz = SONGS.find((s) => s.id === 'shoreline-celtic-waltz')!;
+    expect(getSongTotalBars(waltz)).toBe(8);
+    expect(computeLoopBeatBounds(waltz, 3, 5)).toEqual({
+      startBar: 3,
+      endBar: 5,
+      startBeat: 6,
+      endBeat: 15,
+    });
+
+    expect(computeNextAutoSpeed(0.75)).toBe(0.8);
+    expect(computeNextAutoSpeed(0.97)).toBe(1.0);
+    expect(computeNextAutoSpeed(1.0)).toBe(1.0);
+    expect(computeNextAutoSpeed(1.1)).toBe(1.1);
   });
 
   it('filters hands, groups checkpoints in beat order, and validates Wait-for-Me input', () => {

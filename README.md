@@ -12,7 +12,9 @@ A zero-backend, offline-ready piano learning web app with a 16-lesson structured
   - Paste or edit chord charts (`| C | G/B | Am7 | Fmaj7 |`) in **Lead Sheets** with transposition and starter templates (*Crystal Overworld*, *16-Bit Time Waltz*, *Pop Ballad*, *Jazz Turnaround*).
   - Build and save custom Roman-numeral loops, or record/overdub phrases directly from your FM-1 with quantization, metronome, `.mid` export, and 1-click **Practice in Songs**.
 - **Circle of Fifths**: Accessible SVG wheel showing harmonic neighbors (`I / IV / V / ii / iii / vi`), key signatures, relative majors/minors, and clickable diatonic chords.
-- **Falling-Notes Songs, JRPG Etudes & `.mid` Importer**: Practice 8 built-in songs (including *Crystal Prelude*, *Chrono Waltz*, and *Airship Overture*) or drop any local Format 0/1 `.mid` arrangement (e.g., *Final Fantasy*, *Chrono Trigger*, pop/classical piano MIDI files) into **Songs** with **Wait-for-Me**, **Watch & Listen**, hand filters, speed scaling (`50%–125%`), and **27-Key FM-1 Smart Fit**.
+- **Falling-Notes Songs, 9 Original JRPG Etudes & `.mid` / `.musicxml` Importer**: Practice 14 built-in songs — including 9 original compositions inspired by *Final Fantasy* (*Crystal Prelude*, *Starlight Piano Ballad*, *Boss Battle Ostinato*, *Airship Overture*), *Chrono Trigger* (*Chrono Waltz*, *Wind Across Eras*, *Millennial Fair Rag*), and *Chrono Cross* (*Shoreline Celtic Waltz 6/8*, *Another World Lullaby*) — or filter by style and drop any local Format 0/1 `.mid` or uncompressed `.musicxml` arrangement into **Songs** with **Wait-for-Me**, **Watch & Listen**, **A–B Section Loop + Auto `+5%` Speed-Up**, hand filters, speed scaling (`50%–125%`), and **27-Key FM-1 Smart Fit**.
+- **FM-1 Rolled-Chord Grace Window (220ms)**: Enabled by default in **Settings & Hardware** so rolling 3–4 note chords on the compact 27-key silicone M-VAVE FM-1 registers smoothly in **Songs** (Wait-for-Me), **Progressions** Play-Along, **Flashcards (SRS)**, and **Play Chord** drills.
+- **Concert Grand Sampled Piano Option**: Choose **Concert Grand (Sampled)** in the Tone selector for lazily loaded Salamander Grand Piano multisamples cached offline in the service worker (`cadence-samples-v1`), with instant zero-latency fallback to the built-in Web Audio synth while loading or offline.
 - **Practice, Sight-Reading Phrases & Spaced-Repetition Flashcards**: 24-card SM-2 deck with daily streak tracking & 7-day activity chart, **Play Chord**, **Sight-Read** single notes, **Read Phrases** (4–8 note melodies with key signatures on Treble or Bass clef), and **Ear Training** for chords, intervals, and progressions.
 
 ## M-VAVE FM-1 Setup
@@ -20,7 +22,7 @@ Open [Cadence](https://oshata.github.io/cadence/) in **Chrome**, **Edge**, or **
 1. **USB-C**: Plug in with a data cable and click **Connect MIDI / BLE → Connect USB MIDI** (enable **USB SysEx** in **FM-1 Patches** for patch transfers & live editing).
 2. **Wireless Bluetooth BLE-MIDI**: Open **Settings & Hardware → Pair Bluetooth MIDI (FM-1)**.
 3. **27-Key View, Auto-Octave & Smart Fit**: Toggle **FM-1 (27)** in the instrument HUD; pressing `OCT−` / `OCT+` on the FM-1 shifts the on-screen keyboard automatically, and **FM-1 Smart Fit** folds wider songs cleanly into `C3–D5`.
-4. **Audio Routing**: Turn **Synth Off** when listening to the FM-1 directly, or turn the FM-1 volume down to hear Cadence's Web Audio piano tones (*Grand*, *Electric*, *Felt*). External MIDI notes are never echoed back out, preventing feedback loops.
+4. **Audio Routing**: Turn **Synth Off** when listening to the FM-1 directly, or turn the FM-1 volume down to hear Cadence's piano tones (*Grand (Synth)*, *Concert Grand (Sampled)*, *Electric*, *Felt*). External MIDI notes are never echoed back out, preventing feedback loops.
 5. **DX7 `.syx` Patch Studio & Live Editor**: Switch FM-1 banks (`A–D`) live via Program Change, load 163-byte single voices or 4,104-byte 32-voice DX7 banks, or tweak algorithm (`1–32`), feedback, and all 6 operators in the **Live DX7 Editor**.
 
 ## Keyboard Shortcuts
@@ -39,5 +41,5 @@ npm run dev        # Start local dev server
 npm test           # Run Vitest unit & SSR smoke suite
 npm run typecheck  # Strict TypeScript check
 npm run build      # Production build to dist/
-npm run test:e2e   # Run Playwright E2E + visual screenshot suite
+npm run test:e2e   # Run Playwright E2E + visual screenshot suite (also enforced in CI)
 ```

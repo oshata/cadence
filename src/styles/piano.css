@@ -73,8 +73,6 @@
   }
 
   .falling-notes-wrap {
-    content-visibility: auto;
-    contain-intrinsic-size: auto none auto 210px;
     inline-size: 100%;
     block-size: clamp(170px, 24dvh, 224px);
     border-block-end: 2px solid color-mix(in oklab, white 22%, transparent);

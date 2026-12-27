@@ -1,4 +1,5 @@
-import type { PianoPreset } from '../audio/pianoEngine';
+import { useEffect, useState } from 'react';
+import { pianoEngine, type PianoPreset } from '../audio/pianoEngine';
 import type { BleMidiStatus, MidiStatus } from '../audio/midiController';
 import type { LabelMode } from '../hooks/useLocalProgress';
 import { detectChord } from '../music/chordDetector';
@@ -69,6 +70,12 @@ export function LiveHud({
   onToggleTyping,
   onOpenMidi,
 }: LiveHudProps) {
+  const [samplerProgress, setSamplerProgress] = useState(() =>
+    pianoEngine.getSamplerProgress(),
+  );
+
+  useEffect(() => pianoEngine.subscribeSampler(setSamplerProgress), []);
+
   const sortedActive = Array.from(activeNotes).sort((a, b) => a - b);
   const detected = detectChord(sortedActive);
   const endMidi = startMidi + getLayoutSpan(layoutMode);
@@ -183,11 +190,23 @@ export function LiveHud({
               disabled={!synthEnabled}
               onChange={(e) => onPresetChange(e.target.value as PianoPreset)}
             >
-              <option value="grand">Grand</option>
+              <option value="grand">Grand (Synth)</option>
+              <option value="sampled">Concert Grand (Sampled)</option>
               <option value="electric">Electric</option>
               <option value="felt">Felt</option>
             </select>
           </label>
+          {preset === 'sampled' && synthEnabled && (
+            <span className={`sampler-status is-${samplerProgress.status}`} role="status">
+              {samplerProgress.status === 'loading'
+                ? `Loading ${samplerProgress.loaded}/${samplerProgress.total}…`
+                : samplerProgress.status === 'ready'
+                  ? 'Sampled Ready'
+                  : samplerProgress.status === 'fallback'
+                    ? 'Offline · Synth'
+                    : 'Loads on play'}
+            </span>
+          )}
 
           <label className="control-field" htmlFor="label-select">
             <span>Labels</span>

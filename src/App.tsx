@@ -26,8 +26,20 @@ import {
 } from './music/keyboardLayout';
 import type { LessonStep } from './music/lessons';
 import type { ResolvedProgressionStep } from './music/progressions';
+import {
+  DEFAULT_ROLL_GRACE_MS,
+  getEffectiveActiveNotes,
+  pruneRecentPresses,
+  recordNotePress,
+} from './music/rollingChord';
 import type { BuiltScale } from './music/scales';
-import { SONGS, type HandFilter } from './music/songs';
+import {
+  SONGS,
+  computeLoopBeatBounds,
+  computeNextAutoSpeed,
+  getSongTotalBars,
+  type HandFilter,
+} from './music/songs';
 import {
   formatMidiSimple,
   normalizePc,
@@ -101,6 +113,11 @@ export function App() {
     mode: 'wait',
     handFilter: 'both',
     tempoScale: 1,
+    loopEnabled: false,
+    loopStartBar: 1,
+    loopEndBar: Math.min(4, getSongTotalBars(SONGS[0])),
+    autoSpeedUp: false,
+    loopPassCount: 0,
     isPlaying: false,
     currentBeat: 0,
     matchedCount: 0,
@@ -119,6 +136,10 @@ export function App() {
     () => allSongs.find((s) => s.id === songSession.songId) ?? SONGS[0],
     [allSongs, songSession.songId],
   );
+  const loopBounds = useMemo(
+    () => computeLoopBeatBounds(activeSong, songSession.loopStartBar, songSession.loopEndBar),
+    [activeSong, songSession.loopStartBar, songSession.loopEndBar],
+  );
 
   // Active pressed notes tracked per source so overlapping inputs never cut off early
   const sourcesRef = useRef<Record<NoteSource, Set<number>>>({
@@ -127,7 +148,13 @@ export function App() {
     midi: new Set(),
     playback: new Set(),
   });
+  const recentPressesRef = useRef<Map<number, number>>(new Map());
+  const graceTimerRef = useRef<number | null>(null);
+  const rolledGraceRef = useRef(progress.rolledChordGrace);
+  rolledGraceRef.current = progress.rolledChordGrace;
+
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
+  const [practiceNotes, setPracticeNotes] = useState<Set<number>>(new Set());
   const [lastPressedMidi, setLastPressedMidi] = useState<{ midi: number; seq: number } | null>(null);
   const [lastNoteEvent, setLastNoteEvent] = useState<LiveNoteEvent | null>(null);
   const pressSeqRef = useRef(0);
@@ -168,13 +195,76 @@ export function App() {
     pianoEngine.setSynthEnabled(progress.synthEnabled);
   }, [progress.synthEnabled]);
 
+  useEffect(() => {
+    return () => {
+      if (graceTimerRef.current !== null) {
+        window.clearTimeout(graceTimerRef.current);
+      }
+      if (announceTimerRef.current !== null) {
+        window.clearTimeout(announceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const recomputePracticeNotes = useCallback((held: ReadonlySet<number>) => {
+    const windowMs = rolledGraceRef.current ? DEFAULT_ROLL_GRACE_MS : 0;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    pruneRecentPresses(recentPressesRef.current, nowMs, windowMs);
+    setPracticeNotes(getEffectiveActiveNotes(held, recentPressesRef.current, nowMs, windowMs));
+
+    if (graceTimerRef.current !== null) {
+      window.clearTimeout(graceTimerRef.current);
+      graceTimerRef.current = null;
+    }
+    if (windowMs > 0 && recentPressesRef.current.size > 0) {
+      graceTimerRef.current = window.setTimeout(() => {
+        graceTimerRef.current = null;
+        const t = performance.now();
+        pruneRecentPresses(recentPressesRef.current, t, windowMs);
+        const currentHeld = new Set<number>();
+        for (const s of Object.values(sourcesRef.current)) {
+          for (const m of s) currentHeld.add(m);
+        }
+        setPracticeNotes(
+          getEffectiveActiveNotes(currentHeld, recentPressesRef.current, t, windowMs),
+        );
+      }, windowMs + 15);
+    }
+  }, []);
+
   const rebuildActiveNotes = useCallback(() => {
     const merged = new Set<number>();
     for (const s of Object.values(sourcesRef.current)) {
       for (const m of s) merged.add(m);
     }
     setActiveNotes(merged);
+    recomputePracticeNotes(merged);
+  }, [recomputePracticeNotes]);
+
+  const consumeRolledNotes = useCallback(() => {
+    recentPressesRef.current.clear();
+    if (graceTimerRef.current !== null) {
+      window.clearTimeout(graceTimerRef.current);
+      graceTimerRef.current = null;
+    }
+    const merged = new Set<number>();
+    for (const s of Object.values(sourcesRef.current)) {
+      for (const m of s) merged.add(m);
+    }
+    setPracticeNotes(merged);
   }, []);
+
+  useEffect(() => {
+    if (!progress.rolledChordGrace) {
+      recentPressesRef.current.clear();
+      if (graceTimerRef.current !== null) {
+        window.clearTimeout(graceTimerRef.current);
+        graceTimerRef.current = null;
+      }
+      setPracticeNotes(new Set(activeNotes));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progress.rolledChordGrace]);
 
   const handleNoteOn = useCallback(
     (midi: number, source: NoteSource, velocity = 0.78) => {
@@ -183,6 +273,9 @@ export function App() {
       }
       if (source !== 'playback') {
         pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
+        if (rolledGraceRef.current) {
+          recordNotePress(recentPressesRef.current, midi, performance.now());
+        }
         pressSeqRef.current += 1;
         setLastPressedMidi({ midi, seq: pressSeqRef.current });
         noteEventSeqRef.current += 1;
@@ -464,6 +557,24 @@ export function App() {
     setSongSession((prev) => ({ ...prev, isPlaying: false, finished: true }));
   }, []);
 
+  const handleLoopPassComplete = useCallback(() => {
+    setSongSession((prev) => {
+      const nextPass = prev.loopPassCount + 1;
+      const shouldBump = prev.autoSpeedUp && prev.mode === 'wait';
+      const nextTempo = shouldBump ? computeNextAutoSpeed(prev.tempoScale, 0.05, 1.0) : prev.tempoScale;
+      if (shouldBump && nextTempo > prev.tempoScale) {
+        announce(`Loop pass ${nextPass} complete! Speed increased to ${Math.round(nextTempo * 100)}%.`);
+      } else {
+        announce(`Loop pass ${nextPass} complete!`);
+      }
+      return {
+        ...prev,
+        loopPassCount: nextPass,
+        tempoScale: nextTempo,
+      };
+    });
+  }, [announce]);
+
   const headerMidiLabel =
     midi.bleStatus === 'connected'
       ? `BLE: ${midi.bleDeviceName}`
@@ -567,6 +678,8 @@ export function App() {
           {activeTab === 'progressions' && (
             <ProgressionStudio
               activeNotes={activeNotes}
+              practiceNotes={practiceNotes}
+              onConsumeRolledNotes={consumeRolledNotes}
               lastNoteEvent={lastNoteEvent}
               initialKeyRootPc={progressionKeyPc}
               customProgressions={progress.customProgressions}
@@ -581,6 +694,10 @@ export function App() {
                 setSongSession((prev) => ({
                   ...prev,
                   songId: song.id,
+                  loopEnabled: false,
+                  loopStartBar: 1,
+                  loopEndBar: Math.min(4, getSongTotalBars(song)),
+                  loopPassCount: 0,
                   isPlaying: false,
                   finished: false,
                   currentBeat: 0,
@@ -636,9 +753,13 @@ export function App() {
               }}
               onSelectSong={(id) => {
                 pianoEngine.releaseAll();
+                const target = allSongs.find((s) => s.id === id) ?? SONGS[0];
                 setSongSession((prev) => ({
                   ...prev,
                   songId: id,
+                  loopStartBar: 1,
+                  loopEndBar: Math.min(4, getSongTotalBars(target)),
+                  loopPassCount: 0,
                   isPlaying: false,
                   finished: false,
                   currentBeat: 0,
@@ -672,6 +793,30 @@ export function App() {
               }}
               onTempoScaleChange={(tempoScale) =>
                 setSongSession((prev) => ({ ...prev, tempoScale }))
+              }
+              onToggleLoop={() => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  loopEnabled: !prev.loopEnabled,
+                  loopPassCount: 0,
+                  finished: false,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onLoopBarsChange={(startBar, endBar) => {
+                pianoEngine.releaseAll();
+                setSongSession((prev) => ({
+                  ...prev,
+                  loopStartBar: startBar,
+                  loopEndBar: endBar,
+                  loopPassCount: 0,
+                  finished: false,
+                }));
+                setSongRestartToken((t) => t + 1);
+              }}
+              onToggleAutoSpeedUp={() =>
+                setSongSession((prev) => ({ ...prev, autoSpeedUp: !prev.autoSpeedUp }))
               }
               onTogglePlay={() => {
                 if (songSession.finished) {
@@ -723,6 +868,8 @@ export function App() {
           {activeTab === 'quiz' && (
             <PracticeQuiz
               activeNotes={activeNotes}
+              practiceNotes={practiceNotes}
+              onConsumeRolledNotes={consumeRolledNotes}
               lastPressedMidi={lastPressedMidi}
               stats={progress.quizStats}
               srsDeck={progress.srsDeck}
@@ -778,7 +925,12 @@ export function App() {
             onToggleSustain={() => handleSustainChange(!sustainDown)}
             onLabelModeChange={(m: LabelMode) => updatePreference('labelMode', m)}
             onToggleFingering={() => updatePreference('showFingering', !progress.showFingering)}
-            onPresetChange={(p: PianoPreset) => updatePreference('preset', p)}
+            onPresetChange={(p: PianoPreset) => {
+              updatePreference('preset', p);
+              if (p === 'sampled') {
+                pianoEngine.preloadSampled();
+              }
+            }}
             onVolumeChange={(v) => {
               setMuted(v === 0);
               updatePreference('volume', v);
@@ -806,12 +958,18 @@ export function App() {
                   handFilter={songSession.handFilter}
                   smartFitEnabled={smartFitEnabled}
                   tempoScale={songSession.tempoScale}
+                  loopEnabled={songSession.loopEnabled}
+                  loopStartBeat={loopBounds.startBeat}
+                  loopEndBeat={loopBounds.endBeat}
                   isPlaying={songSession.isPlaying}
                   restartToken={songRestartToken}
                   startMidi={startMidi}
                   layoutMode={layoutMode}
                   activeNotes={activeNotes}
+                  practiceNotes={practiceNotes}
                   onSmartFitInfo={setSmartFitFoldedCount}
+                  onLoopPassComplete={handleLoopPassComplete}
+                  onConsumeRolledNotes={consumeRolledNotes}
                   onProgressUpdate={handleSongProgress}
                   onPlaybackNotesChange={setPlaybackNotes}
                   onFinished={handleSongFinished}
@@ -850,6 +1008,8 @@ export function App() {
         onKeyboardLayoutChange={(mode) => updatePreference('keyboardLayout', mode)}
         autoOctaveFollow={progress.autoOctaveFollow}
         onAutoOctaveFollowChange={(val) => updatePreference('autoOctaveFollow', val)}
+        rolledChordGrace={progress.rolledChordGrace}
+        onRolledChordGraceChange={(val) => updatePreference('rolledChordGrace', val)}
         synthEnabled={progress.synthEnabled}
         onSynthEnabledChange={(val) => updatePreference('synthEnabled', val)}
         midiSupported={midi.supported}

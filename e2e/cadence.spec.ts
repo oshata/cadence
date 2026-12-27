@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { createDemoMusicXml } from '../src/music/musicXmlParser';
 
 const QA_DIR = '/tmp/cadence-qa';
 fs.mkdirSync(QA_DIR, { recursive: true });
@@ -37,12 +38,38 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-leadsheet.png`, fullPage: true });
 
-    // Switch to Songs -> select Crystal Prelude (RPG) & verify falling notes canvas
+    // Switch to Songs -> filter JRPG Etudes -> verify new FF/CT/CC etudes & A-B Loop
     await page.getByRole('tab', { name: 'Songs' }).click();
+    await page.getByRole('button', { name: /JRPG Etudes/ }).click();
+    await expect(page.getByRole('button', { name: /Starlight Piano Ballad/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Wind Across Eras/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Shoreline Celtic Waltz/ })).toBeVisible();
     await page.getByRole('button', { name: /Crystal Prelude \(RPG\)/ }).click();
     await expect(page.locator('canvas.falling-notes-canvas')).toBeVisible();
     await page.waitForTimeout(180);
     await page.screenshot({ path: `${QA_DIR}/desktop-songs-jrpg.png`, fullPage: true });
+
+    // Enable A-B Loop & Auto +5% Speed, capture screenshot
+    await page.getByRole('button', { name: /A–B Loop:/ }).click();
+    await expect(page.getByRole('button', { name: 'A–B Loop: On' })).toBeVisible();
+    await page.getByRole('button', { name: 'Auto +5% Speed' }).click();
+    await expect(page.getByRole('button', { name: 'Auto +5% Speed' })).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: `${QA_DIR}/desktop-songs-ab-loop.png`, fullPage: true });
+
+    // Import MusicXML file and verify success banner + selection
+    const fileInput = page.locator('input[type="file"][accept*=".musicxml"]');
+    await fileInput.setInputFiles({
+      name: 'demo.musicxml',
+      mimeType: 'application/xml',
+      buffer: Buffer.from(createDemoMusicXml(), 'utf-8'),
+    });
+    await expect(page.getByText(/Imported "Crystal Demo Score" from MusicXML/)).toBeVisible();
+
+    // Switch Tone dropdown to Concert Grand (Sampled) and verify zero console errors
+    await page.locator('#preset-select').selectOption('sampled');
+    await expect(page.locator('#preset-select')).toHaveValue('sampled');
+    await page.waitForTimeout(150);
 
     // Switch to Lessons & Scales -> verify Study Plan & Why It Works
     await page.getByRole('tab', { name: 'Lessons & Scales' }).click();
@@ -61,10 +88,11 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: /Live DX7 Editor/ }).click();
     await expect(page.getByText('OP1', { exact: true })).toBeVisible();
 
-    // Switch to Circle of Fifths, open Settings, toggle Dark mode & 27-Key FM-1 mode
+    // Switch to Circle of Fifths, open Settings, verify rolled-chord grace & toggle Dark mode + 27-Key FM-1 mode
     await page.getByRole('tab', { name: 'Circle of Fifths' }).click();
     await page.getByRole('button', { name: 'Settings & Hardware' }).click();
     await expect(page.locator('dialog#settings-dialog')).toBeVisible();
+    await expect(page.getByLabel(/Rolled-chord grace window/)).toBeChecked();
     await page.getByLabel('Dark', { exact: true }).check();
     await page.getByLabel('27 Keys (M-VAVE FM-1)').check();
     await page.getByRole('button', { name: 'Close' }).click();

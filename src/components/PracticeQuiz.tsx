@@ -41,6 +41,8 @@ type PracticeTabMode = 'srs' | 'phrases' | QuizMode;
 
 interface PracticeQuizProps {
   activeNotes: ReadonlySet<number>;
+  practiceNotes?: ReadonlySet<number>;
+  onConsumeRolledNotes?: () => void;
   lastPressedMidi: { midi: number; seq: number } | null;
   stats: QuizStats;
   srsDeck: readonly SrsCard[];
@@ -54,6 +56,8 @@ interface PracticeQuizProps {
 
 export function PracticeQuiz({
   activeNotes,
+  practiceNotes,
+  onConsumeRolledNotes,
   lastPressedMidi,
   stats,
   srsDeck,
@@ -264,35 +268,39 @@ export function PracticeQuiz({
     status,
   ]);
 
-  // Evaluate SRS card live on piano press
+  const effectiveNotes = practiceNotes ?? activeNotes;
+
+  // Evaluate SRS card live on piano press (uses FM-1 rolled-chord grace when enabled)
   useEffect(() => {
-    if (practiceMode !== 'srs' || !currentCardVoicing || srsMatched || activeNotes.size === 0) {
+    if (practiceMode !== 'srs' || !currentCardVoicing || srsMatched || effectiveNotes.size === 0) {
       return;
     }
     const targetPcs = new Set(currentCardVoicing.notes.map((n) => n.pitchClass));
-    const activePcs = new Set(Array.from(activeNotes).map((m) => normalizePc(m)));
+    const activePcs = new Set(Array.from(effectiveNotes).map((m) => normalizePc(m)));
     if (
       activePcs.size === targetPcs.size &&
       Array.from(targetPcs).every((pc) => activePcs.has(pc))
     ) {
       setSrsMatched(true);
       setSrsRevealed(true);
+      onConsumeRolledNotes?.();
       onAnnounce(`Matched ${currentCardVoicing.fullName}. Rate your recall.`);
     }
-  }, [activeNotes, currentCardVoicing, onAnnounce, practiceMode, srsMatched]);
+  }, [currentCardVoicing, effectiveNotes, onAnnounce, onConsumeRolledNotes, practiceMode, srsMatched]);
 
-  // Evaluate Play-the-Chord mode continuously
+  // Evaluate Play-the-Chord mode continuously (uses FM-1 rolled-chord grace when enabled)
   useEffect(() => {
     if (
       practiceMode !== 'play-chord' ||
       question.mode !== 'play-chord' ||
       answeredRef.current ||
-      activeNotes.size === 0
+      effectiveNotes.size === 0
     ) {
       return;
     }
-    if (evaluatePlayChordAnswer(question, activeNotes)) {
+    if (evaluatePlayChordAnswer(question, effectiveNotes)) {
       answeredRef.current = true;
+      onConsumeRolledNotes?.();
       const nextStreak = streak + 1;
       setStreak(nextStreak);
       setStatus('correct');
@@ -300,7 +308,7 @@ export function PracticeQuiz({
       onRecordResult(true, nextStreak);
       onAnnounce(`Correct! ${question.fullName}`);
     }
-  }, [activeNotes, onAnnounce, onRecordResult, practiceMode, question, streak]);
+  }, [effectiveNotes, onAnnounce, onConsumeRolledNotes, onRecordResult, practiceMode, question, streak]);
 
   // Evaluate Sight-Reading Phrase note-by-note
   useEffect(() => {

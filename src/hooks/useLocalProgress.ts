@@ -32,6 +32,7 @@ export interface PersistedState {
   volume: number;
   keyboardLayout: KeyboardLayoutMode;
   autoOctaveFollow: boolean;
+  rolledChordGrace: boolean;
   synthEnabled: boolean;
   metronomeEnabled: boolean;
   customProgressions: ProgressionDef[];
@@ -53,6 +54,7 @@ function createDefaultState(): PersistedState {
     volume: 0.72,
     keyboardLayout: '37-keys',
     autoOctaveFollow: true,
+    rolledChordGrace: true,
     synthEnabled: true,
     metronomeEnabled: false,
     customProgressions: [],
@@ -79,7 +81,10 @@ function loadState(): PersistedState {
           typeof parsed.quizStats?.bestStreak === 'number' ? parsed.quizStats.bestStreak : 0,
       },
       preset:
-        parsed.preset === 'electric' || parsed.preset === 'felt' || parsed.preset === 'grand'
+        parsed.preset === 'electric' ||
+        parsed.preset === 'felt' ||
+        parsed.preset === 'grand' ||
+        parsed.preset === 'sampled'
           ? parsed.preset
           : 'grand',
       labelMode:
@@ -101,6 +106,8 @@ function loadState(): PersistedState {
           : '37-keys',
       autoOctaveFollow:
         typeof parsed.autoOctaveFollow === 'boolean' ? parsed.autoOctaveFollow : true,
+      rolledChordGrace:
+        typeof parsed.rolledChordGrace === 'boolean' ? parsed.rolledChordGrace : true,
       synthEnabled: typeof parsed.synthEnabled === 'boolean' ? parsed.synthEnabled : true,
       metronomeEnabled:
         typeof parsed.metronomeEnabled === 'boolean' ? parsed.metronomeEnabled : false,

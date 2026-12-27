@@ -1266,6 +1266,59 @@
     stroke-width: 2;
   }
 
+  /* Wave-5: A–B Loop fieldset, Song category filter & Sampled Piano status */
+  .song-filter-row {
+    flex-wrap: wrap;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+  }
+
+  .ab-loop-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.6rem 0.75rem 0.7rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+  }
+
+  .ab-loop-box legend {
+    padding-inline: 0.35rem;
+  }
+
+  .sampler-status {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0.15rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.7rem;
+    font-weight: 700;
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-subtle);
+    color: var(--color-ink-secondary);
+    white-space: nowrap;
+
+    &.is-ready {
+      background-color: var(--color-success-tint);
+      border-color: var(--color-success);
+      color: var(--color-ink);
+    }
+
+    &.is-loading {
+      background-color: var(--color-secondary-tint);
+      border-color: var(--color-secondary);
+      color: var(--color-ink);
+    }
+
+    &.is-fallback {
+      background-color: var(--color-accent-tint);
+      border-color: var(--color-accent);
+      color: var(--color-ink);
+    }
+  }
+
   @media (pointer: coarse) {
     .btn,
     .chip {

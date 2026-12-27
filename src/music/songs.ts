@@ -17,6 +17,8 @@ export interface SongDef {
   keyLabel: string;
   level: 'Beginner' | 'Intermediate';
   bpm: number;
+  beatsPerBar?: number;
+  category?: 'classic' | 'jrpg' | 'jazz';
   totalBeats: number;
   notes: SongNoteEvent[];
 }
@@ -289,6 +291,312 @@ addChord(AIRSHIP_OVERTURE, [56, 60, 63], 8, 4, 'lh', 'A♭ (♭VI)');
 addChord(AIRSHIP_OVERTURE, [58, 62, 65], 12, 4, 'lh', 'B♭ (♭VII)');
 addChord(AIRSHIP_OVERTURE, [48, 52, 55, 60], 16, 4, 'lh', 'C (I)');
 
+// --- 6 Additional Original FF, CT, and CC-Style Piano Etudes (all MIDI 48..84) ---
+
+function addBrokenBar(
+  out: SongNoteEvent[],
+  midis: readonly number[],
+  startBeat: number,
+  stepBeats: number,
+  hand: 'rh' | 'lh',
+  label?: string,
+): void {
+  midis.forEach((midi, idx) => {
+    out.push({
+      midi,
+      startBeat: startBeat + idx * stepBeats,
+      durationBeats: stepBeats * 0.9,
+      hand,
+      label: idx === 0 ? label : undefined,
+    });
+  });
+}
+
+const STARLIGHT_BALLAD: SongNoteEvent[] = [
+  // Lyrical RH melody (G Major, 4/4)
+  { midi: 71, startBeat: 0, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 1.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 79, startBeat: 2, durationBeats: 1.5, hand: 'rh' },
+  { midi: 78, startBeat: 3.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 76, startBeat: 4, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 5, durationBeats: 2, hand: 'rh' },
+  { midi: 69, startBeat: 7, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 8, durationBeats: 1.5, hand: 'rh' },
+  { midi: 67, startBeat: 9.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 10, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 11.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 78, startBeat: 12, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 13.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 14, durationBeats: 2, hand: 'rh' },
+  { midi: 76, startBeat: 16, durationBeats: 1, hand: 'rh' },
+  { midi: 79, startBeat: 17, durationBeats: 1, hand: 'rh' },
+  { midi: 83, startBeat: 18, durationBeats: 1.5, hand: 'rh' },
+  { midi: 81, startBeat: 19.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 79, startBeat: 20, durationBeats: 1, hand: 'rh' },
+  { midi: 78, startBeat: 21, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 22, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 23.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 76, startBeat: 24, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 25.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 72, startBeat: 26, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 27, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 28, durationBeats: 1.5, hand: 'rh' },
+  { midi: 69, startBeat: 29.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 67, startBeat: 30, durationBeats: 2, hand: 'rh' },
+];
+addBrokenBar(STARLIGHT_BALLAD, [55, 62, 67, 62, 55, 62, 67, 62], 0, 0.5, 'lh', 'G');
+addBrokenBar(STARLIGHT_BALLAD, [54, 62, 66, 62, 54, 62, 66, 62], 4, 0.5, 'lh', 'D/F♯');
+addBrokenBar(STARLIGHT_BALLAD, [52, 59, 62, 59, 52, 59, 62, 59], 8, 0.5, 'lh', 'Em7');
+addBrokenBar(STARLIGHT_BALLAD, [50, 59, 62, 59, 50, 59, 62, 59], 12, 0.5, 'lh', 'Bm/D');
+addBrokenBar(STARLIGHT_BALLAD, [48, 55, 59, 55, 48, 55, 59, 64], 16, 0.5, 'lh', 'Cmaj7');
+addBrokenBar(STARLIGHT_BALLAD, [57, 60, 64, 60, 57, 60, 64, 60], 20, 0.5, 'lh', 'Am9');
+addBrokenBar(STARLIGHT_BALLAD, [50, 57, 62, 57, 50, 57, 60, 54], 24, 0.5, 'lh', 'Dsus4');
+addBrokenBar(STARLIGHT_BALLAD, [55, 62, 66, 62], 28, 0.5, 'lh', 'Gadd9');
+STARLIGHT_BALLAD.push({ midi: 55, startBeat: 30, durationBeats: 2, hand: 'lh', label: 'G' });
+
+const BOSS_BATTLE_OSTINATO: SongNoteEvent[] = [
+  // Heroic syncopated RH melody (E Minor, 4/4)
+  { midi: 76, startBeat: 0, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 0.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 1, durationBeats: 0.9, hand: 'rh' },
+  { midi: 78, startBeat: 2, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 2.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 71, startBeat: 3, durationBeats: 0.9, hand: 'rh' },
+  { midi: 72, startBeat: 4, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 4.5, durationBeats: 0.95, hand: 'rh' },
+  { midi: 79, startBeat: 5.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 6, durationBeats: 0.9, hand: 'rh' },
+  { midi: 76, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+  { midi: 74, startBeat: 8, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 8.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 9, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 10, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 10.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 11, durationBeats: 0.9, hand: 'rh' },
+  { midi: 75, startBeat: 12, durationBeats: 0.9, hand: 'rh' },
+  { midi: 78, startBeat: 13, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 13.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 83, startBeat: 14, durationBeats: 1.9, hand: 'rh' },
+  { midi: 83, startBeat: 16, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 16.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+  { midi: 76, startBeat: 18, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 18.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 83, startBeat: 19, durationBeats: 0.9, hand: 'rh' },
+  { midi: 84, startBeat: 20, durationBeats: 0.9, hand: 'rh' },
+  { midi: 83, startBeat: 21, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 21.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 22, durationBeats: 0.9, hand: 'rh' },
+  { midi: 76, startBeat: 23, durationBeats: 0.9, hand: 'rh' },
+  { midi: 81, startBeat: 24, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 25, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 25.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 26, durationBeats: 0.9, hand: 'rh' },
+  { midi: 74, startBeat: 27, durationBeats: 0.9, hand: 'rh' },
+  { midi: 78, startBeat: 28, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 28.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 29, durationBeats: 0.45, hand: 'rh' },
+  { midi: 75, startBeat: 29.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 30, durationBeats: 1.9, hand: 'rh' },
+];
+addBrokenBar(BOSS_BATTLE_OSTINATO, [52, 59, 52, 59, 52, 64, 59, 52], 0, 0.5, 'lh', 'Em');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [48, 55, 48, 55, 48, 60, 55, 48], 4, 0.5, 'lh', 'C');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [50, 57, 50, 57, 50, 62, 57, 50], 8, 0.5, 'lh', 'D');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [59, 54, 51, 57, 59, 63, 57, 54], 12, 0.5, 'lh', 'B7');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [52, 59, 52, 59, 52, 64, 59, 52], 16, 0.5, 'lh', 'Em');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [48, 55, 48, 55, 48, 60, 55, 48], 20, 0.5, 'lh', 'C');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [50, 57, 50, 57, 50, 62, 57, 50], 24, 0.5, 'lh', 'D');
+addBrokenBar(BOSS_BATTLE_OSTINATO, [59, 54, 51, 57], 28, 0.5, 'lh', 'B7');
+addChord(BOSS_BATTLE_OSTINATO, [52, 59, 64], 30, 2, 'lh', 'Em');
+
+const WIND_ACROSS_ERAS: SongNoteEvent[] = [
+  // Soaring nostalgic overworld RH melody (A Minor, 4/4)
+  { midi: 76, startBeat: 0, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 1.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 72, startBeat: 2, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 3, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 4, durationBeats: 2, hand: 'rh' },
+  { midi: 79, startBeat: 6, durationBeats: 1.5, hand: 'rh' },
+  { midi: 77, startBeat: 7.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 76, startBeat: 8, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 9, durationBeats: 1, hand: 'rh' },
+  { midi: 69, startBeat: 10, durationBeats: 1.5, hand: 'rh' },
+  { midi: 71, startBeat: 11.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 72, startBeat: 12, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 13, durationBeats: 2, hand: 'rh' },
+  { midi: 71, startBeat: 15, durationBeats: 1, hand: 'rh' },
+  { midi: 77, startBeat: 16, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 17.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 18, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 19, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 20, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 21.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 71, startBeat: 22, durationBeats: 2, hand: 'rh' },
+  { midi: 72, startBeat: 24, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 25, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 26, durationBeats: 1, hand: 'rh' },
+  { midi: 81, startBeat: 27, durationBeats: 1, hand: 'rh' },
+  { midi: 80, startBeat: 28, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 29.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 81, startBeat: 30, durationBeats: 2, hand: 'rh' },
+];
+addBrokenBar(WIND_ACROSS_ERAS, [57, 64, 60, 64, 57, 64, 60, 64], 0, 0.5, 'lh', 'Am');
+addBrokenBar(WIND_ACROSS_ERAS, [55, 62, 59, 62, 55, 62, 59, 62], 4, 0.5, 'lh', 'G');
+addBrokenBar(WIND_ACROSS_ERAS, [53, 60, 57, 60, 53, 60, 57, 64], 8, 0.5, 'lh', 'Fmaj7');
+addBrokenBar(WIND_ACROSS_ERAS, [55, 62, 59, 62, 55, 62, 67, 62], 12, 0.5, 'lh', 'G');
+addBrokenBar(WIND_ACROSS_ERAS, [50, 57, 53, 60, 50, 57, 53, 60], 16, 0.5, 'lh', 'Dm7');
+addBrokenBar(WIND_ACROSS_ERAS, [52, 59, 55, 62, 52, 59, 55, 62], 20, 0.5, 'lh', 'Em7');
+addBrokenBar(WIND_ACROSS_ERAS, [53, 60, 57, 64, 53, 60, 57, 64], 24, 0.5, 'lh', 'Fmaj7');
+addBrokenBar(WIND_ACROSS_ERAS, [52, 59, 56, 62], 28, 0.5, 'lh', 'E7');
+addChord(WIND_ACROSS_ERAS, [57, 60, 64], 30, 2, 'lh', 'Am');
+
+const MILLENNIAL_FAIR_RAG: SongNoteEvent[] = [
+  // Cheerful syncopated festival RH melody (C Major, 4/4)
+  { midi: 67, startBeat: 0, durationBeats: 0.45, hand: 'rh' },
+  { midi: 72, startBeat: 0.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 1, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 1.5, durationBeats: 0.9, hand: 'rh' },
+  { midi: 76, startBeat: 2.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 3, durationBeats: 0.45, hand: 'rh' },
+  { midi: 72, startBeat: 3.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 77, startBeat: 4, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 4.5, durationBeats: 0.9, hand: 'rh' },
+  { midi: 77, startBeat: 5.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 6, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 6.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 72, startBeat: 7, durationBeats: 0.9, hand: 'rh' },
+  { midi: 71, startBeat: 8, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 8.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 77, startBeat: 9, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 9.5, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 10.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 77, startBeat: 11, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 11.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 12, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 13, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 13.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 72, startBeat: 14, durationBeats: 1.9, hand: 'rh' },
+  { midi: 72, startBeat: 16, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 16.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 17, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 18, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 18.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 72, startBeat: 19, durationBeats: 0.9, hand: 'rh' },
+  { midi: 74, startBeat: 20, durationBeats: 0.45, hand: 'rh' },
+  { midi: 78, startBeat: 20.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 21, durationBeats: 0.9, hand: 'rh' },
+  { midi: 84, startBeat: 22, durationBeats: 0.45, hand: 'rh' },
+  { midi: 83, startBeat: 22.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 81, startBeat: 23, durationBeats: 0.9, hand: 'rh' },
+  { midi: 79, startBeat: 24, durationBeats: 0.45, hand: 'rh' },
+  { midi: 77, startBeat: 24.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 25, durationBeats: 0.45, hand: 'rh' },
+  { midi: 71, startBeat: 25.5, durationBeats: 0.9, hand: 'rh' },
+  { midi: 74, startBeat: 26.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 77, startBeat: 27, durationBeats: 0.45, hand: 'rh' },
+  { midi: 74, startBeat: 27.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 76, startBeat: 28, durationBeats: 0.45, hand: 'rh' },
+  { midi: 79, startBeat: 28.5, durationBeats: 0.45, hand: 'rh' },
+  { midi: 84, startBeat: 29, durationBeats: 0.9, hand: 'rh' },
+  { midi: 72, startBeat: 30, durationBeats: 1.8, hand: 'rh' },
+];
+const fairStride: { b1: number; b2: number; ch: number[]; beat: number; label: string }[] = [
+  { b1: 48, b2: 55, ch: [52, 55], beat: 0, label: 'C' },
+  { b1: 53, b2: 48, ch: [57, 60], beat: 4, label: 'F' },
+  { b1: 55, b2: 50, ch: [59, 62, 65], beat: 8, label: 'G7' },
+  { b1: 48, b2: 55, ch: [52, 55], beat: 12, label: 'C' },
+  { b1: 57, b2: 52, ch: [60, 64], beat: 16, label: 'Am' },
+  { b1: 50, b2: 57, ch: [54, 57, 60], beat: 20, label: 'D7' },
+  { b1: 55, b2: 50, ch: [59, 62, 65], beat: 24, label: 'G7' },
+];
+for (const bar of fairStride) {
+  MILLENNIAL_FAIR_RAG.push({ midi: bar.b1, startBeat: bar.beat, durationBeats: 0.85, hand: 'lh', label: bar.label });
+  addChord(MILLENNIAL_FAIR_RAG, bar.ch, bar.beat + 1, 0.7, 'lh');
+  MILLENNIAL_FAIR_RAG.push({ midi: bar.b2, startBeat: bar.beat + 2, durationBeats: 0.85, hand: 'lh' });
+  addChord(MILLENNIAL_FAIR_RAG, bar.ch, bar.beat + 3, 0.7, 'lh');
+}
+MILLENNIAL_FAIR_RAG.push({ midi: 48, startBeat: 28, durationBeats: 0.85, hand: 'lh', label: 'C' });
+addChord(MILLENNIAL_FAIR_RAG, [55, 60], 29, 0.7, 'lh');
+addChord(MILLENNIAL_FAIR_RAG, [48, 52, 55], 30, 1.8, 'lh', 'C');
+
+const SHORELINE_CELTIC_WALTZ: SongNoteEvent[] = [
+  // Lilting E Dorian 6/8 acoustic harp/piano melody (raised 6th C#5 = 73)
+  { midi: 71, startBeat: 0, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 1, durationBeats: 0.5, hand: 'rh' },
+  { midi: 78, startBeat: 1.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 79, startBeat: 2, durationBeats: 1, hand: 'rh' },
+  { midi: 78, startBeat: 3, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 4.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 5, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 6, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 7, durationBeats: 0.5, hand: 'rh' },
+  { midi: 73, startBeat: 7.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 8, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 9, durationBeats: 2, hand: 'rh' },
+  { midi: 69, startBeat: 11, durationBeats: 1, hand: 'rh' },
+  { midi: 73, startBeat: 12, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 13, durationBeats: 0.5, hand: 'rh' },
+  { midi: 76, startBeat: 13.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 79, startBeat: 14, durationBeats: 1, hand: 'rh' },
+  { midi: 78, startBeat: 15, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 16.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 69, startBeat: 17, durationBeats: 1, hand: 'rh' },
+  { midi: 71, startBeat: 18, durationBeats: 1, hand: 'rh' },
+  { midi: 79, startBeat: 19, durationBeats: 1, hand: 'rh' },
+  { midi: 78, startBeat: 20, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 21, durationBeats: 3, hand: 'rh' },
+];
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [52, 59, 64, 59, 55, 59], 0, 0.5, 'lh', 'Em');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [50, 57, 62, 57, 54, 57], 3, 0.5, 'lh', 'D');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [48, 55, 59, 55, 52, 55], 6, 0.5, 'lh', 'Cmaj7');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [59, 54, 62, 54, 50, 54], 9, 0.5, 'lh', 'Bm7');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [57, 52, 60, 52, 55, 52], 12, 0.5, 'lh', 'Am7');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [50, 57, 62, 57, 54, 57], 15, 0.5, 'lh', 'D');
+addBrokenBar(SHORELINE_CELTIC_WALTZ, [48, 55, 64, 59, 55, 59], 18, 0.5, 'lh', 'Cmaj7');
+SHORELINE_CELTIC_WALTZ.push({ midi: 52, startBeat: 21, durationBeats: 0.5, hand: 'lh', label: 'Em' });
+SHORELINE_CELTIC_WALTZ.push({ midi: 59, startBeat: 21.5, durationBeats: 0.5, hand: 'lh' });
+SHORELINE_CELTIC_WALTZ.push({ midi: 64, startBeat: 22, durationBeats: 2, hand: 'lh' });
+
+const ANOTHER_WORLD_LULLABY: SongNoteEvent[] = [
+  // Bittersweet modal ballad with suspended add9 voicings (D Minor, 4/4)
+  { midi: 69, startBeat: 0, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 1.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 77, startBeat: 2, durationBeats: 2, hand: 'rh' },
+  { midi: 74, startBeat: 4, durationBeats: 1.5, hand: 'rh' },
+  { midi: 69, startBeat: 5.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 72, startBeat: 6, durationBeats: 2, hand: 'rh' },
+  { midi: 79, startBeat: 8, durationBeats: 1, hand: 'rh' },
+  { midi: 77, startBeat: 9, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 10, durationBeats: 1.5, hand: 'rh' },
+  { midi: 69, startBeat: 11.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 12, durationBeats: 1, hand: 'rh' },
+  { midi: 72, startBeat: 13, durationBeats: 1, hand: 'rh' },
+  { midi: 67, startBeat: 14, durationBeats: 2, hand: 'rh' },
+  { midi: 70, startBeat: 16, durationBeats: 1.5, hand: 'rh' },
+  { midi: 74, startBeat: 17.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 77, startBeat: 18, durationBeats: 1, hand: 'rh' },
+  { midi: 79, startBeat: 19, durationBeats: 1, hand: 'rh' },
+  { midi: 77, startBeat: 20, durationBeats: 1.5, hand: 'rh' },
+  { midi: 76, startBeat: 21.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 22, durationBeats: 2, hand: 'rh' },
+  { midi: 79, startBeat: 24, durationBeats: 1.5, hand: 'rh' },
+  { midi: 77, startBeat: 25.5, durationBeats: 0.5, hand: 'rh' },
+  { midi: 74, startBeat: 26, durationBeats: 1, hand: 'rh' },
+  { midi: 70, startBeat: 27, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 28, durationBeats: 1, hand: 'rh' },
+  { midi: 74, startBeat: 29, durationBeats: 1, hand: 'rh' },
+  { midi: 76, startBeat: 30, durationBeats: 2, hand: 'rh' },
+];
+addBrokenBar(ANOTHER_WORLD_LULLABY, [50, 57, 62, 64], 0, 1, 'lh', 'Dm9');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [58, 62, 65, 69], 4, 1, 'lh', 'B♭maj7');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [53, 60, 67, 65], 8, 1, 'lh', 'Fadd9');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [48, 55, 60, 65], 12, 1, 'lh', 'Csus4');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [55, 62, 65, 58], 16, 1, 'lh', 'Gm7');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [53, 57, 62, 65], 20, 1, 'lh', 'Dm/F');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [51, 58, 62, 67], 24, 1, 'lh', 'E♭maj7');
+addBrokenBar(ANOTHER_WORLD_LULLABY, [57, 62], 28, 1, 'lh', 'A7sus4');
+addChord(ANOTHER_WORLD_LULLABY, [50, 57, 62], 30, 2, 'lh', 'Dm9');
+
 export const SONGS: readonly SongDef[] = [
   {
     id: 'ode-to-joy',
@@ -297,6 +605,8 @@ export const SONGS: readonly SongDef[] = [
     keyLabel: 'C Major',
     level: 'Beginner',
     bpm: 100,
+    beatsPerBar: 4,
+    category: 'classic',
     totalBeats: 32,
     notes: ODE_TO_JOY,
   },
@@ -307,6 +617,8 @@ export const SONGS: readonly SongDef[] = [
     keyLabel: 'C Major',
     level: 'Beginner',
     bpm: 84,
+    beatsPerBar: 4,
+    category: 'classic',
     totalBeats: 32,
     notes: CANON_ETUDE,
   },
@@ -317,6 +629,8 @@ export const SONGS: readonly SongDef[] = [
     keyLabel: 'G Major',
     level: 'Intermediate',
     bpm: 104,
+    beatsPerBar: 3,
+    category: 'classic',
     totalBeats: 24,
     notes: MINUET_IN_G,
   },
@@ -327,6 +641,8 @@ export const SONGS: readonly SongDef[] = [
     keyLabel: 'A Minor',
     level: 'Intermediate',
     bpm: 92,
+    beatsPerBar: 3,
+    category: 'classic',
     totalBeats: 24,
     notes: GREENSLEEVES,
   },
@@ -337,40 +653,154 @@ export const SONGS: readonly SongDef[] = [
     keyLabel: 'C Major',
     level: 'Intermediate',
     bpm: 90,
+    beatsPerBar: 4,
+    category: 'jazz',
     totalBeats: 32,
     notes: AUTUMN_JAZZ,
   },
   {
     id: 'crystal-prelude',
     title: 'Crystal Prelude (RPG)',
-    composer: 'Original JRPG Etude',
+    composer: 'Original FF-Style Etude',
     keyLabel: 'C Major',
     level: 'Beginner',
     bpm: 92,
+    beatsPerBar: 4,
+    category: 'jrpg',
     totalBeats: 32,
     notes: CRYSTAL_PRELUDE,
   },
   {
-    id: 'chrono-waltz',
-    title: 'Chrono Waltz (3/4)',
-    composer: 'Original JRPG Etude',
-    keyLabel: 'D Dorian',
+    id: 'starlight-ballad',
+    title: 'Starlight Piano Ballad (FF-Style)',
+    composer: 'Original FF-Style Etude',
+    keyLabel: 'G Major',
+    level: 'Beginner',
+    bpm: 76,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: STARLIGHT_BALLAD,
+  },
+  {
+    id: 'boss-battle-ostinato',
+    title: 'Boss Battle Ostinato (FF-Style)',
+    composer: 'Original FF-Style Etude',
+    keyLabel: 'E Minor',
     level: 'Intermediate',
-    bpm: 112,
-    totalBeats: 24,
-    notes: CHRONO_WALTZ,
+    bpm: 136,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: BOSS_BATTLE_OSTINATO,
   },
   {
     id: 'airship-overture',
     title: 'Airship Overture',
-    composer: 'Original JRPG Etude',
+    composer: 'Original FF-Style Etude',
     keyLabel: 'C Major (♭VI–♭VII–I)',
     level: 'Intermediate',
     bpm: 108,
+    beatsPerBar: 4,
+    category: 'jrpg',
     totalBeats: 20,
     notes: AIRSHIP_OVERTURE,
   },
+  {
+    id: 'chrono-waltz',
+    title: 'Chrono Waltz (3/4)',
+    composer: 'Original CT-Style Etude',
+    keyLabel: 'D Dorian',
+    level: 'Intermediate',
+    bpm: 112,
+    beatsPerBar: 3,
+    category: 'jrpg',
+    totalBeats: 24,
+    notes: CHRONO_WALTZ,
+  },
+  {
+    id: 'wind-across-eras',
+    title: 'Wind Across Eras (CT-Style)',
+    composer: 'Original CT-Style Etude',
+    keyLabel: 'A Minor',
+    level: 'Beginner',
+    bpm: 96,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: WIND_ACROSS_ERAS,
+  },
+  {
+    id: 'millennial-fair-rag',
+    title: 'Millennial Fair Rag (CT-Style)',
+    composer: 'Original CT-Style Etude',
+    keyLabel: 'C Major',
+    level: 'Intermediate',
+    bpm: 124,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: MILLENNIAL_FAIR_RAG,
+  },
+  {
+    id: 'shoreline-celtic-waltz',
+    title: 'Shoreline Celtic Waltz (CC-Style 6/8)',
+    composer: 'Original CC-Style Etude',
+    keyLabel: 'E Dorian',
+    level: 'Intermediate',
+    bpm: 108,
+    beatsPerBar: 3,
+    category: 'jrpg',
+    totalBeats: 24,
+    notes: SHORELINE_CELTIC_WALTZ,
+  },
+  {
+    id: 'another-world-lullaby',
+    title: 'Another World Lullaby (CC-Style)',
+    composer: 'Original CC-Style Etude',
+    keyLabel: 'D Minor',
+    level: 'Beginner',
+    bpm: 82,
+    beatsPerBar: 4,
+    category: 'jrpg',
+    totalBeats: 32,
+    notes: ANOTHER_WORLD_LULLABY,
+  },
 ];
+
+export function getSongBeatsPerBar(song: SongDef): number {
+  return song.beatsPerBar && song.beatsPerBar > 0 ? song.beatsPerBar : 4;
+}
+
+export function getSongTotalBars(song: SongDef): number {
+  return Math.max(1, Math.ceil(song.totalBeats / getSongBeatsPerBar(song)));
+}
+
+export function computeLoopBeatBounds(
+  song: SongDef,
+  startBar: number,
+  endBar: number,
+): { startBar: number; endBar: number; startBeat: number; endBeat: number } {
+  const bpb = getSongBeatsPerBar(song);
+  const totalBars = getSongTotalBars(song);
+  const safeStart = Math.max(1, Math.min(totalBars, Math.round(startBar)));
+  const safeEnd = Math.max(safeStart, Math.min(totalBars, Math.round(endBar)));
+  return {
+    startBar: safeStart,
+    endBar: safeEnd,
+    startBeat: (safeStart - 1) * bpb,
+    endBeat: Math.min(song.totalBeats, safeEnd * bpb),
+  };
+}
+
+export function computeNextAutoSpeed(
+  currentScale: number,
+  step = 0.05,
+  maxScale = 1.0,
+): number {
+  if (currentScale >= maxScale) return currentScale;
+  return Math.min(maxScale, Math.round((currentScale + step) * 100) / 100);
+}
 
 export function filterSongNotes(song: SongDef, handFilter: HandFilter): SongNoteEvent[] {
   if (handFilter === 'both') return song.notes;

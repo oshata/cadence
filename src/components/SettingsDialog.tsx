@@ -14,6 +14,8 @@ interface SettingsDialogProps {
   onKeyboardLayoutChange: (mode: KeyboardLayoutMode) => void;
   autoOctaveFollow: boolean;
   onAutoOctaveFollowChange: (val: boolean) => void;
+  rolledChordGrace: boolean;
+  onRolledChordGraceChange: (val: boolean) => void;
   synthEnabled: boolean;
   onSynthEnabledChange: (val: boolean) => void;
   midiSupported: boolean;
@@ -47,6 +49,8 @@ export function SettingsDialog({
   onKeyboardLayoutChange,
   autoOctaveFollow,
   onAutoOctaveFollowChange,
+  rolledChordGrace,
+  onRolledChordGraceChange,
   synthEnabled,
   onSynthEnabledChange,
   midiSupported,
@@ -173,7 +177,7 @@ export function SettingsDialog({
         {/* Keyboard Layout & FM-1 Ergonomics */}
         <section className="dialog-section" aria-labelledby="layout-heading">
           <h2 id="layout-heading" className="field-label">
-            Keyboard View &amp; Auto-Octave
+            Keyboard View &amp; FM-1 Ergonomics
           </h2>
           <div className="radio-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <label className="radio-card">
@@ -204,6 +208,16 @@ export function SettingsDialog({
               onChange={(e) => onAutoOctaveFollowChange(e.target.checked)}
             />
             <span>Auto-shift keyboard range when pressing OCT− / OCT+ on MIDI</span>
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={rolledChordGrace}
+              onChange={(e) => onRolledChordGraceChange(e.target.checked)}
+            />
+            <span>
+              Rolled-chord grace window (220ms) — lets you roll 3–4 note chords cleanly on compact keys
+            </span>
           </label>
           <label className="checkbox-row">
             <input

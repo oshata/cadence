@@ -1,4 +1,5 @@
-const CACHE_NAME = 'cadence-v3';
+const CACHE_NAME = 'cadence-v4';
+const SAMPLE_CACHE_NAME = 'cadence-samples-v1';
 const PRECACHE_URLS = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -17,7 +18,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith('cadence-') && k !== CACHE_NAME)
+            .filter((k) => k.startsWith('cadence-') && k !== CACHE_NAME && k !== SAMPLE_CACHE_NAME)
             .map((k) => caches.delete(k)),
         ),
       )
@@ -30,6 +31,28 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Cache-first for lazily fetched Salamander Grand Piano samples
+  if (
+    url.origin === 'https://tonejs.github.io' &&
+    url.pathname.startsWith('/audio/salamander/')
+  ) {
+    event.respondWith(
+      caches.open(SAMPLE_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res.ok) {
+              void cache.put(req, res.clone());
+            }
+            return res;
+          });
+        }),
+      ),
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   // Navigation requests: network-first with cached app shell fallback

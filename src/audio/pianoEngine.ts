@@ -1,6 +1,7 @@
 import { midiToFreq } from '../music/theory';
+import { pianoSampler, type SamplerProgress } from './pianoSampler';
 
-export type PianoPreset = 'grand' | 'electric' | 'felt';
+export type PianoPreset = 'grand' | 'sampled' | 'electric' | 'felt';
 
 export interface MidiOutputSink {
   noteOn(midi: number, velocity: number): void;
@@ -16,6 +17,7 @@ interface ActiveVoice {
   midi: number;
   outputGain: GainNode;
   oscillators: OscillatorNode[];
+  bufferSource?: AudioBufferSourceNode;
   noiseSource?: AudioBufferSourceNode;
   releaseTimer?: number;
   released: boolean;
@@ -89,6 +91,9 @@ class PianoEngine {
     if (this.preset === 'felt') {
       this.dryGain.gain.setTargetAtTime(0.76, now, 0.03);
       this.wetGain.gain.setTargetAtTime(0.36, now, 0.03);
+    } else if (this.preset === 'sampled') {
+      this.dryGain.gain.setTargetAtTime(0.88, now, 0.03);
+      this.wetGain.gain.setTargetAtTime(0.2, now, 0.03);
     } else if (this.preset === 'electric') {
       this.dryGain.gain.setTargetAtTime(0.84, now, 0.03);
       this.wetGain.gain.setTargetAtTime(0.24, now, 0.03);
@@ -147,6 +152,24 @@ class PianoEngine {
   public setPreset(preset: PianoPreset): void {
     this.preset = preset;
     this.applyPresetMix();
+    if (preset === 'sampled' && this.ctx) {
+      void pianoSampler.load(this.ctx);
+    }
+  }
+
+  public preloadSampled(): void {
+    const ctx = this.ensureContext();
+    if (ctx) {
+      void pianoSampler.load(ctx);
+    }
+  }
+
+  public getSamplerProgress(): SamplerProgress {
+    return pianoSampler.getProgress();
+  }
+
+  public subscribeSampler(listener: (p: SamplerProgress) => void): () => void {
+    return pianoSampler.subscribe(listener);
   }
 
   public setSynthEnabled(enabled: boolean): void {
@@ -209,6 +232,59 @@ class PianoEngine {
     this.stopVoiceNow(midi, 0.035);
 
     const now = ctx.currentTime;
+
+    if (this.preset === 'sampled') {
+      const progress = pianoSampler.getProgress();
+      if (progress.status === 'idle' || progress.status === 'fallback') {
+        void pianoSampler.load(ctx);
+      }
+      const sample = pianoSampler.getSampleForMidi(midi);
+      if (sample) {
+        const outputGain = ctx.createGain();
+        const peakGain = 0.92 * Math.pow(vel, 1.3);
+        const tailSec = Math.max(
+          0.4,
+          Math.min(8, sample.buffer.duration / sample.playbackRate),
+        );
+        outputGain.gain.setValueAtTime(0.0001, now);
+        outputGain.gain.linearRampToValueAtTime(peakGain, now + 0.004);
+
+        const bufferSource = ctx.createBufferSource();
+        bufferSource.buffer = sample.buffer;
+        bufferSource.playbackRate.value = sample.playbackRate;
+        bufferSource.connect(outputGain);
+
+        const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        if (panner) {
+          const normalized = (midi - 60) / 36;
+          panner.pan.value = Math.max(-0.35, Math.min(0.35, normalized * 0.35));
+          outputGain.connect(panner);
+          panner.connect(this.compressor);
+        } else {
+          outputGain.connect(this.compressor);
+        }
+
+        bufferSource.start(now);
+
+        const voice: ActiveVoice = {
+          midi,
+          outputGain,
+          oscillators: [],
+          bufferSource,
+          released: false,
+        };
+        const existing = this.activeVoices.get(midi) ?? [];
+        existing.push(voice);
+        this.activeVoices.set(midi, existing);
+
+        voice.releaseTimer = window.setTimeout(() => {
+          this.cleanupVoice(voice);
+        }, (tailSec + 0.2) * 1000);
+        return;
+      }
+      // If samples are still loading or offline, fall through to zero-latency Grand synth
+    }
+
     const freq = midiToFreq(midi);
 
     const outputGain = ctx.createGain();
@@ -395,6 +471,13 @@ class PianoEngine {
       for (const osc of voice.oscillators) {
         try {
           osc.stop(now + releaseSec + 0.03);
+        } catch {
+          // Already stopped
+        }
+      }
+      if (voice.bufferSource) {
+        try {
+          voice.bufferSource.stop(now + releaseSec + 0.03);
         } catch {
           // Already stopped
         }

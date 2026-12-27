@@ -22,6 +22,8 @@ import { PhraseLooper, type LiveNoteEvent } from './PhraseLooper';
 
 interface ProgressionStudioProps {
   activeNotes: ReadonlySet<number>;
+  practiceNotes?: ReadonlySet<number>;
+  onConsumeRolledNotes?: () => void;
   lastNoteEvent: LiveNoteEvent | null;
   initialKeyRootPc: number;
   customProgressions: readonly ProgressionDef[];
@@ -64,6 +66,8 @@ const BUILDER_QUALITIES: { id: ChordQualityId; label: string }[] = [
 
 export function ProgressionStudio({
   activeNotes,
+  practiceNotes,
+  onConsumeRolledNotes,
   lastNoteEvent,
   initialKeyRootPc,
   customProgressions,
@@ -343,17 +347,20 @@ export function ProgressionStudio({
     }
   };
 
+  const effectiveNotes = practiceNotes ?? activeNotes;
+
   useEffect(() => {
-    if (!playAlong || subView === 'leadsheet' || !currentStep || activeNotes.size === 0) {
+    if (!playAlong || subView === 'leadsheet' || !currentStep || effectiveNotes.size === 0) {
       if (activeNotes.size === 0) advanceLockRef.current = false;
       return;
     }
     if (advanceLockRef.current) return;
 
-    const activePcs = new Set<number>(Array.from(activeNotes).map((m) => normalizePc(m)));
+    const activePcs = new Set<number>(Array.from(effectiveNotes).map((m) => normalizePc(m)));
     const allPresent = Array.from(currentStep.pitchClasses).every((pc) => activePcs.has(pc));
     if (allPresent && activePcs.size === currentStep.pitchClasses.size) {
       advanceLockRef.current = true;
+      onConsumeRolledNotes?.();
       setCompletedIndices((prev) =>
         prev.includes(currentStep.index) ? prev : [...prev, currentStep.index],
       );
@@ -370,7 +377,7 @@ export function ProgressionStudio({
         if (nextIdx === 0) setCompletedIndices([]);
       }, 420);
     }
-  }, [activeNotes, currentStep, onAnnounce, playAlong, resolved.progression.name, resolved.steps, subView]);
+  }, [activeNotes, currentStep, effectiveNotes, onAnnounce, onConsumeRolledNotes, playAlong, resolved.progression.name, resolved.steps, subView]);
 
   const addDraftStep = () => {
     setDraftSteps((prev) => [
