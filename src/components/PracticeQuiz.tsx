@@ -1,22 +1,44 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import type { QuizStats } from '../hooks/useLocalProgress';
 import {
   evaluateEarAnswer,
+  evaluateIntervalAnswer,
   evaluatePlayChordAnswer,
+  evaluateProgressionAnswer,
   evaluateStaffAnswer,
   generateQuizQuestion,
   type QuizDifficulty,
   type QuizMode,
   type QuizQuestion,
 } from '../music/quiz';
-import { formatMidiSimple, type ChordQualityId, type SpelledNote } from '../music/theory';
+import {
+  computeDailyStreak,
+  getDueCards,
+  getLast7DaysActivity,
+  previewNextIntervalLabel,
+  type DailyPracticeLog,
+  type SrsCard,
+  type SrsRating,
+} from '../music/srs';
+import {
+  buildChordVoicing,
+  formatMidiSimple,
+  normalizePc,
+  type ChordQualityId,
+  type SpelledNote,
+} from '../music/theory';
 import { GrandStaff } from './GrandStaff';
+
+type PracticeTabMode = 'srs' | QuizMode;
 
 interface PracticeQuizProps {
   activeNotes: ReadonlySet<number>;
   lastPressedMidi: { midi: number; seq: number } | null;
   stats: QuizStats;
+  srsDeck: readonly SrsCard[];
+  dailyLog: DailyPracticeLog;
+  onReviewCard: (cardId: string, rating: SrsRating) => void;
   onRecordResult: (isCorrect: boolean, nextStreak: number) => void;
   onHighlightQuizNotes: (midis: number[], rootPc?: number, wrongMidi?: number) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
@@ -27,12 +49,15 @@ export function PracticeQuiz({
   activeNotes,
   lastPressedMidi,
   stats,
+  srsDeck,
+  dailyLog,
+  onReviewCard,
   onRecordResult,
   onHighlightQuizNotes,
   onPlaybackNotesChange,
   onAnnounce,
 }: PracticeQuizProps) {
-  const [mode, setMode] = useState<QuizMode>('play-chord');
+  const [practiceMode, setPracticeMode] = useState<PracticeTabMode>('srs');
   const [difficulty, setDifficulty] = useState<QuizDifficulty>('beginner');
   const [question, setQuestion] = useState<QuizQuestion>(() =>
     generateQuizQuestion('play-chord', 'beginner'),
@@ -41,30 +66,135 @@ export function PracticeQuiz({
   const [streak, setStreak] = useState(0);
   const [status, setStatus] = useState<'pending' | 'correct' | 'wrong' | 'wrong-octave'>('pending');
   const [message, setMessage] = useState<string>('');
-  const [selectedEarOption, setSelectedEarOption] = useState<ChordQualityId | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<string | number | null>(null);
+
+  // SRS state
+  const [practiceAhead, setPracticeAhead] = useState(false);
+  const [srsRevealed, setSrsRevealed] = useState(false);
+  const [srsHint, setSrsHint] = useState(0);
+  const [srsMatched, setSrsMatched] = useState(false);
+
   const lastHandledSeqRef = useRef(0);
   const answeredRef = useRef(false);
+  const progPlayTimerRef = useRef<number | null>(null);
+
+  const stopProgPreview = useCallback(() => {
+    if (progPlayTimerRef.current !== null) {
+      window.clearTimeout(progPlayTimerRef.current);
+      progPlayTimerRef.current = null;
+    }
+    pianoEngine.releaseAll();
+    onPlaybackNotesChange([]);
+  }, [onPlaybackNotesChange]);
+
+  useEffect(() => {
+    return () => {
+      stopProgPreview();
+    };
+  }, [stopProgPreview]);
+
+  const dueCards = useMemo(() => getDueCards(srsDeck), [srsDeck]);
+  const fallbackCards = useMemo(
+    () => [...srsDeck].sort((a, b) => a.dueAt - b.dueAt || b.lapses - a.lapses),
+    [srsDeck],
+  );
+  const currentCard: SrsCard | null =
+    dueCards[0] ?? (practiceAhead ? fallbackCards[0] ?? null : null);
+  const currentCardVoicing = useMemo(
+    () =>
+      currentCard
+        ? buildChordVoicing(currentCard.rootPc, currentCard.qualityId, { baseOctave: 4 })
+        : null,
+    [currentCard],
+  );
+
+  const masteredCount = useMemo(
+    () => srsDeck.filter((c) => c.intervalDays >= 3).length,
+    [srsDeck],
+  );
+  const dayStreak = useMemo(() => computeDailyStreak(dailyLog), [dailyLog]);
+  const weekActivity = useMemo(() => getLast7DaysActivity(dailyLog), [dailyLog]);
+  const maxWeekVal = Math.max(4, ...weekActivity.map((d) => d.totalActions));
+
+  const playProgressionQuestion = useCallback(
+    (q: QuizQuestion) => {
+      if (q.mode !== 'ear-progression') return;
+      stopProgPreview();
+      let idx = 0;
+      const playNext = () => {
+        const step = q.steps[idx];
+        if (!step) {
+          onPlaybackNotesChange([]);
+          return;
+        }
+        pianoEngine.playChord([step.bassMidi, ...step.rhMidis], 920, 18, onPlaybackNotesChange);
+        idx += 1;
+        progPlayTimerRef.current = window.setTimeout(playNext, 1100);
+      };
+      playNext();
+    },
+    [onPlaybackNotesChange, stopProgPreview],
+  );
+
+  const playIntervalQuestion = useCallback(
+    (q: QuizQuestion, harmonic: boolean) => {
+      if (q.mode !== 'ear-interval') return;
+      if (harmonic) {
+        pianoEngine.playChord([q.rootMidi, q.secondMidi], 1100, 10, onPlaybackNotesChange);
+      } else {
+        pianoEngine.cancelScheduled();
+        pianoEngine.playScale([q.rootMidi, q.secondMidi], false, 480, onPlaybackNotesChange);
+      }
+    },
+    [onPlaybackNotesChange],
+  );
 
   const loadNewQuestion = useCallback(
-    (nextMode: QuizMode, nextDiff: QuizDifficulty, autoPlayEar: boolean) => {
+    (nextMode: QuizMode, nextDiff: QuizDifficulty, autoPlayAudio: boolean) => {
+      stopProgPreview();
       const q = generateQuizQuestion(nextMode, nextDiff);
       setQuestion(q);
       setHintLevel(0);
       setStatus('pending');
       setMessage('');
-      setSelectedEarOption(null);
+      setSelectedChoice(null);
       answeredRef.current = false;
       onHighlightQuizNotes([]);
 
-      if (autoPlayEar && q.mode === 'ear-chord') {
-        pianoEngine.playChord(q.targetMidis, 1150, 26);
+      if (autoPlayAudio) {
+        if (q.mode === 'ear-chord') {
+          pianoEngine.playChord(q.targetMidis, 1150, 26);
+        } else if (q.mode === 'ear-interval') {
+          pianoEngine.playScale([q.rootMidi, q.secondMidi], false, 480, onPlaybackNotesChange);
+        } else if (q.mode === 'ear-progression') {
+          playProgressionQuestion(q);
+        }
       }
     },
-    [onHighlightQuizNotes],
+    [onHighlightQuizNotes, onPlaybackNotesChange, playProgressionQuestion, stopProgPreview],
   );
 
-  // Sync hint / answer reveal highlights onto the piano keyboard
+  // Sync hint / answer reveal highlights onto piano keys
   useEffect(() => {
+    if (practiceMode === 'srs') {
+      if (!currentCardVoicing) {
+        onHighlightQuizNotes([]);
+      } else if (srsRevealed || srsMatched || srsHint >= 2) {
+        onHighlightQuizNotes(
+          currentCardVoicing.notes.map((n) => n.midi),
+          currentCardVoicing.root.pitchClass,
+        );
+      } else if (srsHint === 1) {
+        onHighlightQuizNotes(
+          [currentCardVoicing.notes[0].midi],
+          currentCardVoicing.root.pitchClass,
+        );
+      } else {
+        onHighlightQuizNotes([]);
+      }
+      return;
+    }
+
     if (question.mode === 'play-chord') {
       if (status === 'correct' || hintLevel >= 2) {
         onHighlightQuizNotes(question.targetMidis, question.rootPc);
@@ -74,8 +204,11 @@ export function PracticeQuiz({
         onHighlightQuizNotes([]);
       }
     } else if (question.mode === 'ear-chord') {
+      if (status !== 'pending') onHighlightQuizNotes(question.targetMidis, question.rootPc);
+      else onHighlightQuizNotes([]);
+    } else if (question.mode === 'ear-interval') {
       if (status !== 'pending') {
-        onHighlightQuizNotes(question.targetMidis, question.rootPc);
+        onHighlightQuizNotes([question.rootMidi, question.secondMidi], normalizePc(question.rootMidi));
       } else {
         onHighlightQuizNotes([]);
       }
@@ -85,12 +218,48 @@ export function PracticeQuiz({
       } else {
         onHighlightQuizNotes([]);
       }
+    } else {
+      onHighlightQuizNotes([]);
     }
-  }, [hintLevel, onHighlightQuizNotes, question, status]);
+  }, [
+    currentCardVoicing,
+    hintLevel,
+    onHighlightQuizNotes,
+    practiceMode,
+    question,
+    srsHint,
+    srsMatched,
+    srsRevealed,
+    status,
+  ]);
 
-  // Evaluate Play-the-Chord mode continuously from activeNotes
+  // Evaluate SRS card live on piano press
   useEffect(() => {
-    if (question.mode !== 'play-chord' || answeredRef.current || activeNotes.size === 0) return;
+    if (practiceMode !== 'srs' || !currentCardVoicing || srsMatched || activeNotes.size === 0) {
+      return;
+    }
+    const targetPcs = new Set(currentCardVoicing.notes.map((n) => n.pitchClass));
+    const activePcs = new Set(Array.from(activeNotes).map((m) => normalizePc(m)));
+    if (
+      activePcs.size === targetPcs.size &&
+      Array.from(targetPcs).every((pc) => activePcs.has(pc))
+    ) {
+      setSrsMatched(true);
+      setSrsRevealed(true);
+      onAnnounce(`Matched ${currentCardVoicing.fullName}. Rate your recall.`);
+    }
+  }, [activeNotes, currentCardVoicing, onAnnounce, practiceMode, srsMatched]);
+
+  // Evaluate Play-the-Chord mode continuously
+  useEffect(() => {
+    if (
+      practiceMode !== 'play-chord' ||
+      question.mode !== 'play-chord' ||
+      answeredRef.current ||
+      activeNotes.size === 0
+    ) {
+      return;
+    }
     if (evaluatePlayChordAnswer(question, activeNotes)) {
       answeredRef.current = true;
       const nextStreak = streak + 1;
@@ -100,11 +269,18 @@ export function PracticeQuiz({
       onRecordResult(true, nextStreak);
       onAnnounce(`Correct! ${question.fullName}`);
     }
-  }, [activeNotes, onAnnounce, onRecordResult, question, streak]);
+  }, [activeNotes, onAnnounce, onRecordResult, practiceMode, question, streak]);
 
-  // Evaluate Read-Staff mode on each fresh key press
+  // Evaluate Read-Staff mode
   useEffect(() => {
-    if (question.mode !== 'read-staff' || answeredRef.current || !lastPressedMidi) return;
+    if (
+      practiceMode !== 'read-staff' ||
+      question.mode !== 'read-staff' ||
+      answeredRef.current ||
+      !lastPressedMidi
+    ) {
+      return;
+    }
     if (lastPressedMidi.seq === lastHandledSeqRef.current) return;
     lastHandledSeqRef.current = lastPressedMidi.seq;
 
@@ -120,24 +296,33 @@ export function PracticeQuiz({
     } else if (result === 'wrong-octave') {
       setStatus('wrong-octave');
       setMessage(
-        `Right note letter, different octave! You pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try finding ${question.targetLabel}.`,
+        `Right note letter, different octave! You pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try ${question.targetLabel}.`,
       );
       onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
     } else {
       setStreak(0);
       setStatus('wrong');
       setMessage(
-        `Not quite — you pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try again or reveal a hint.`,
+        `Not quite — you pressed ${formatMidiSimple(lastPressedMidi.midi).label}. Try again or show a hint.`,
       );
       onRecordResult(false, 0);
       onHighlightQuizNotes([], undefined, lastPressedMidi.midi);
     }
-  }, [lastPressedMidi, onAnnounce, onHighlightQuizNotes, onRecordResult, question, streak]);
+  }, [lastPressedMidi, onAnnounce, onHighlightQuizNotes, onRecordResult, practiceMode, question, streak]);
 
-  const handleEarChoice = (choice: ChordQualityId) => {
+  const handleSrsRate = (rating: SrsRating) => {
+    if (!currentCard) return;
+    onReviewCard(currentCard.id, rating);
+    setSrsMatched(false);
+    setSrsRevealed(false);
+    setSrsHint(0);
+    onAnnounce(`Rated ${currentCard.symbol} as ${rating}`);
+  };
+
+  const handleEarChordChoice = (choice: ChordQualityId) => {
     if (question.mode !== 'ear-chord' || answeredRef.current) return;
     answeredRef.current = true;
-    setSelectedEarOption(choice);
+    setSelectedChoice(choice);
     const correct = evaluateEarAnswer(question, choice);
     if (correct) {
       const nextStreak = streak + 1;
@@ -155,50 +340,175 @@ export function PracticeQuiz({
     }
   };
 
+  const handleIntervalChoice = (semitones: number) => {
+    if (question.mode !== 'ear-interval' || answeredRef.current) return;
+    answeredRef.current = true;
+    setSelectedChoice(semitones);
+    const correct = evaluateIntervalAnswer(question, semitones);
+    if (correct) {
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      setStatus('correct');
+      setMessage(
+        `Correct! ${question.intervalName} (${question.direction === 'up' ? 'ascending' : 'descending'} — like "${question.mnemonic}").`,
+      );
+      onRecordResult(true, nextStreak);
+      onAnnounce(`Correct! ${question.intervalName}`);
+    } else {
+      setStreak(0);
+      setStatus('wrong');
+      setMessage(
+        `Good try — that was a ${question.intervalName} (think "${question.mnemonic}").`,
+      );
+      onRecordResult(false, 0);
+      onAnnounce(`Not quite. It was a ${question.intervalName}`);
+    }
+  };
+
+  const handleProgressionChoice = (progId: string) => {
+    if (question.mode !== 'ear-progression' || answeredRef.current) return;
+    answeredRef.current = true;
+    setSelectedChoice(progId);
+    const correct = evaluateProgressionAnswer(question, progId);
+    if (correct) {
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      setStatus('correct');
+      setMessage(
+        `Correct! ${question.progressionName} (${question.romanLabel}) in ${question.keyName}: ${question.chordSymbols.join(' – ')}.`,
+      );
+      onRecordResult(true, nextStreak);
+      onAnnounce(`Correct! ${question.progressionName}`);
+    } else {
+      setStreak(0);
+      setStatus('wrong');
+      setMessage(
+        `Good try — that was ${question.progressionName} (${question.romanLabel}): ${question.chordSymbols.join(' – ')}.`,
+      );
+      onRecordResult(false, 0);
+      onAnnounce(`It was ${question.progressionName}`);
+    }
+  };
+
+  const switchMode = (next: PracticeTabMode) => {
+    setPracticeMode(next);
+    if (next === 'srs') {
+      stopProgPreview();
+      setSrsHint(0);
+      setSrsRevealed(false);
+      setSrsMatched(false);
+    } else {
+      loadNewQuestion(next, difficulty, false);
+    }
+  };
+
   const accuracy = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
   const staffTargetNotes: SpelledNote[] =
     question.mode === 'read-staff' ? [formatMidiSimple(question.targetMidi, 'sharp')] : [];
 
   return (
     <div className="section-stack">
-      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-        <div className="controls-row">
-          <div className="sub-switcher" role="group" aria-label="Quiz mode">
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={mode === 'play-chord'}
-              onClick={() => {
-                setMode('play-chord');
-                loadNewQuestion('play-chord', difficulty, false);
-              }}
-            >
-              Play the Chord
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={mode === 'read-staff'}
-              onClick={() => {
-                setMode('read-staff');
-                loadNewQuestion('read-staff', difficulty, false);
-              }}
-            >
-              Sight-Read Staff
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={mode === 'ear-chord'}
-              onClick={() => {
-                setMode('ear-chord');
-                loadNewQuestion('ear-chord', difficulty, false);
-              }}
-            >
-              Ear Training
-            </button>
+      {/* Daily Practice Tracker Strip */}
+      <div className="daily-tracker-bar" aria-label="Daily practice tracker">
+        <div className="stats-row">
+          <div className="stat-tile">
+            <span className="field-label">Day Streak</span>
+            <span className="stat-value">{dayStreak}</span>
           </div>
+          <div className="stat-tile">
+            <span className="field-label">Due Cards</span>
+            <span className="stat-value">{dueCards.length}</span>
+          </div>
+          <div className="stat-tile">
+            <span className="field-label">Mastered</span>
+            <span className="stat-value">
+              {masteredCount}/{srsDeck.length}
+            </span>
+          </div>
+          <div className="stat-tile">
+            <span className="field-label">Quiz Acc.</span>
+            <span className="stat-value">{stats.answered > 0 ? `${accuracy}%` : '—'}</span>
+          </div>
+        </div>
 
+        <ul className="week-chart" aria-label="Last 7 days practice activity">
+          {weekActivity.map((day) => {
+            const pct = Math.min(100, Math.round((day.totalActions / maxWeekVal) * 100));
+            return (
+              <li
+                key={day.date}
+                className="week-col"
+                aria-label={`${day.dayLabel}: ${day.totalActions} actions`}
+              >
+                <div className="week-bar-track">
+                  <div
+                    className={`week-bar-fill ${day.totalActions > 0 ? 'has-activity' : ''}`}
+                    style={{ blockSize: `${day.totalActions > 0 ? Math.max(18, pct) : 6}%` }}
+                  />
+                </div>
+                <span className="week-day-label" aria-hidden="true">
+                  {day.dayLabel.slice(0, 1)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* Mode Switcher */}
+      <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+        <div className="sub-switcher" role="group" aria-label="Practice mode" style={{ flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'srs'}
+            onClick={() => switchMode('srs')}
+          >
+            Flashcards ({dueCards.length})
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'play-chord'}
+            onClick={() => switchMode('play-chord')}
+          >
+            Play Chord
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'read-staff'}
+            onClick={() => switchMode('read-staff')}
+          >
+            Sight-Read
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'ear-chord'}
+            onClick={() => switchMode('ear-chord')}
+          >
+            Ear: Chords
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'ear-interval'}
+            onClick={() => switchMode('ear-interval')}
+          >
+            Ear: Intervals
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={practiceMode === 'ear-progression'}
+            onClick={() => switchMode('ear-progression')}
+          >
+            Ear: Progressions
+          </button>
+        </div>
+
+        {practiceMode !== 'srs' && (
           <label className="control-field" htmlFor="quiz-diff">
             <span>Level</span>
             <select
@@ -207,7 +517,7 @@ export function PracticeQuiz({
               onChange={(e) => {
                 const nextDiff = e.target.value as QuizDifficulty;
                 setDifficulty(nextDiff);
-                loadNewQuestion(mode, nextDiff, false);
+                loadNewQuestion(practiceMode, nextDiff, false);
               }}
             >
               <option value="beginner">Beginner</option>
@@ -215,31 +525,123 @@ export function PracticeQuiz({
               <option value="advanced">Advanced</option>
             </select>
           </label>
-        </div>
-
-        <div className="stats-row" aria-label="Quiz statistics">
-          <div className="stat-tile">
-            <span className="field-label">Streak</span>
-            <span className="stat-value">{streak}</span>
-          </div>
-          <div className="stat-tile">
-            <span className="field-label">Best</span>
-            <span className="stat-value">{stats.bestStreak}</span>
-          </div>
-          <div className="stat-tile">
-            <span className="field-label">Accuracy</span>
-            <span className="stat-value">{stats.answered > 0 ? `${accuracy}%` : '—'}</span>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Drill Card */}
+      {/* Main Drill Area */}
       <div className="quiz-prompt-card">
-        {question.mode === 'play-chord' && (
+        {practiceMode === 'srs' && (
           <>
-            <span className="field-label">Play this chord on the piano (any octave or inversion)</span>
+            {!currentCard || !currentCardVoicing ? (
+              <>
+                <span className="field-label">Spaced-Repetition Deck</span>
+                <div className="quiz-target">All caught up!</div>
+                <p className="muted">
+                  You reviewed every due chord card. Come back tomorrow for scheduled reviews or
+                  drill ahead now.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setPracticeAhead(true)}
+                >
+                  Practice Ahead
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="field-label">
+                  {dueCards.length > 0
+                    ? `${dueCards.length} chord${dueCards.length === 1 ? '' : 's'} due · Play it on your piano or reveal`
+                    : 'Practice Ahead Mode'}
+                </span>
+                <div className="quiz-target">{currentCard.fullName}</div>
+                <p className="muted">
+                  Symbol: <strong>{currentCard.symbol}</strong>
+                  {srsRevealed || srsMatched
+                    ? ` · Notes: ${currentCardVoicing.notes.map((n) => n.name).join(' – ')}`
+                    : ''}
+                </p>
+
+                <div className="controls-row">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      pianoEngine.playChord(
+                        currentCardVoicing.notes.map((n) => n.midi),
+                        1050,
+                        24,
+                        onPlaybackNotesChange,
+                      )
+                    }
+                  >
+                    ▶ Hear Chord
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setSrsHint((h) => (h >= 2 ? 0 : h + 1))}
+                  >
+                    {srsHint === 0 ? 'Root Hint' : srsHint === 1 ? 'Show Notes' : 'Hide Hint'}
+                  </button>
+                  {!srsRevealed && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setSrsRevealed(true)}
+                    >
+                      Reveal &amp; Rate
+                    </button>
+                  )}
+                </div>
+
+                {srsMatched && (
+                  <div className="feedback-banner is-success">
+                    <span aria-hidden="true">✓</span>
+                    <span>Matched {currentCard.symbol}! How easy was that to recall?</span>
+                  </div>
+                )}
+
+                {srsRevealed && (
+                  <div className="controls-row srs-rate-row" role="group" aria-label="Rate recall">
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => handleSrsRate('again')}
+                    >
+                      Again ({previewNextIntervalLabel(currentCard, 'again')})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleSrsRate('good')}
+                    >
+                      Good ({previewNextIntervalLabel(currentCard, 'good')})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => handleSrsRate('easy')}
+                    >
+                      Easy ({previewNextIntervalLabel(currentCard, 'easy')})
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {practiceMode === 'play-chord' && question.mode === 'play-chord' && (
+          <>
+            <span className="field-label">
+              Play this chord on the piano (any octave or inversion)
+            </span>
             <div className="quiz-target">{question.fullName}</div>
-            <p className="muted">Symbol: <strong>{question.symbol}</strong></p>
+            <p className="muted">
+              Symbol: <strong>{question.symbol}</strong>
+            </p>
             <div className="controls-row">
               <button
                 type="button"
@@ -260,7 +662,7 @@ export function PracticeQuiz({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => loadNewQuestion(mode, difficulty, false)}
+                onClick={() => loadNewQuestion('play-chord', difficulty, false)}
               >
                 Next Question
               </button>
@@ -268,7 +670,7 @@ export function PracticeQuiz({
           </>
         )}
 
-        {question.mode === 'read-staff' && (
+        {practiceMode === 'read-staff' && question.mode === 'read-staff' && (
           <>
             <span className="field-label">
               Press the matching note ({question.clef === 'treble' ? 'Treble' : 'Bass'} clef)
@@ -290,7 +692,7 @@ export function PracticeQuiz({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => loadNewQuestion(mode, difficulty, false)}
+                onClick={() => loadNewQuestion('read-staff', difficulty, false)}
               >
                 Next Note
               </button>
@@ -298,7 +700,7 @@ export function PracticeQuiz({
           </>
         )}
 
-        {question.mode === 'ear-chord' && (
+        {practiceMode === 'ear-chord' && question.mode === 'ear-chord' && (
           <>
             <span className="field-label">Listen closely — what chord quality do you hear?</span>
             <div className="controls-row">
@@ -320,7 +722,7 @@ export function PracticeQuiz({
 
             <div className="quiz-options-grid" role="group" aria-label="Chord quality choices">
               {question.options.map((opt) => {
-                const isSelected = selectedEarOption === opt.qualityId;
+                const isSelected = selectedChoice === opt.qualityId;
                 const isRight = status !== 'pending' && opt.qualityId === question.qualityId;
                 return (
                   <button
@@ -329,7 +731,7 @@ export function PracticeQuiz({
                     className={`btn ${isRight ? 'btn-secondary' : ''}`}
                     aria-pressed={isSelected}
                     disabled={status !== 'pending'}
-                    onClick={() => handleEarChoice(opt.qualityId)}
+                    onClick={() => handleEarChordChoice(opt.qualityId)}
                   >
                     {status !== 'pending' && isRight ? '✓ ' : ''}
                     {opt.label}
@@ -342,7 +744,7 @@ export function PracticeQuiz({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => loadNewQuestion(mode, difficulty, true)}
+                onClick={() => loadNewQuestion('ear-chord', difficulty, true)}
               >
                 Next Chord ▶
               </button>
@@ -350,7 +752,118 @@ export function PracticeQuiz({
           </>
         )}
 
-        {message && (
+        {practiceMode === 'ear-interval' && question.mode === 'ear-interval' && (
+          <>
+            <span className="field-label">
+              Identify the interval ({question.direction === 'up' ? 'Ascending' : 'Descending'})
+            </span>
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => playIntervalQuestion(question, false)}
+              >
+                ▶ Play Melodic
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => playIntervalQuestion(question, true)}
+              >
+                Play Harmonic
+              </button>
+            </div>
+
+            <div className="quiz-options-grid" role="group" aria-label="Interval choices">
+              {question.options.map((opt) => {
+                const isSelected = selectedChoice === opt.semitones;
+                const isRight = status !== 'pending' && opt.semitones === question.semitones;
+                return (
+                  <button
+                    key={opt.semitones}
+                    type="button"
+                    className={`btn ${isRight ? 'btn-secondary' : ''}`}
+                    aria-pressed={isSelected}
+                    disabled={status !== 'pending'}
+                    onClick={() => handleIntervalChoice(opt.semitones)}
+                  >
+                    {status !== 'pending' && isRight ? '✓ ' : ''}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {status !== 'pending' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => loadNewQuestion('ear-interval', difficulty, true)}
+              >
+                Next Interval ▶
+              </button>
+            )}
+          </>
+        )}
+
+        {practiceMode === 'ear-progression' && question.mode === 'ear-progression' && (
+          <>
+            <span className="field-label">
+              Hear this progression in {question.keyName} — which Roman sequence is it?
+            </span>
+            <div className="controls-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => playProgressionQuestion(question)}
+              >
+                ▶ Play Progression
+              </button>
+              <button type="button" className="btn btn-sm btn-danger" onClick={stopProgPreview}>
+                Stop
+              </button>
+            </div>
+
+            <div className="quiz-options-grid" role="group" aria-label="Progression choices">
+              {question.options.map((opt) => {
+                const isSelected = selectedChoice === opt.progressionId;
+                const isRight =
+                  status !== 'pending' && opt.progressionId === question.progressionId;
+                return (
+                  <button
+                    key={opt.progressionId}
+                    type="button"
+                    className={`btn ${isRight ? 'btn-secondary' : ''}`}
+                    style={{ flexDirection: 'column', minBlockSize: '3.25rem', gap: '0.1rem' }}
+                    aria-pressed={isSelected}
+                    disabled={status !== 'pending'}
+                    onClick={() => handleProgressionChoice(opt.progressionId)}
+                  >
+                    <span>
+                      {status !== 'pending' && isRight ? '✓ ' : ''}
+                      <strong>{opt.romanLabel}</strong>
+                    </span>
+                    <span className="muted" style={{ fontSize: '0.72rem' }}>
+                      {opt.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {status !== 'pending' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => loadNewQuestion('ear-progression', difficulty, true)}
+              >
+                Next Progression ▶
+              </button>
+            )}
+          </>
+        )}
+
+        {practiceMode !== 'srs' && message && (
           <div
             className={`feedback-banner ${
               status === 'correct'

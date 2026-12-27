@@ -33,6 +33,7 @@ interface MinimalMIDIOutput {
 }
 
 interface MinimalMIDIAccess {
+  sysexEnabled?: boolean;
   inputs: Map<string, MinimalMIDIInput>;
   outputs: Map<string, MinimalMIDIOutput>;
   onstatechange: (() => void) | null;
@@ -44,6 +45,7 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
   const bleSupported = isBleMidiSupported();
 
   const [status, setStatus] = useState<MidiStatus>(supported ? 'idle' : 'unsupported');
+  const [sysexGranted, setSysexGranted] = useState(false);
   const [inputs, setInputs] = useState<MidiPortInfo[]>([]);
   const [outputs, setOutputs] = useState<MidiPortInfo[]>([]);
   const [selectedInputId, setSelectedInputId] = useState<string>('');
@@ -59,11 +61,13 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
   const selectedInputIdRef = useRef(selectedInputId);
   const selectedOutputIdRef = useRef(selectedOutputId);
   const midiOutTargetRef = useRef(midiOutTarget);
+  const sysexGrantedRef = useRef(sysexGranted);
   const callbacksRef = useRef(callbacks);
 
   selectedInputIdRef.current = selectedInputId;
   selectedOutputIdRef.current = selectedOutputId;
   midiOutTargetRef.current = midiOutTarget;
+  sysexGrantedRef.current = sysexGranted;
   callbacksRef.current = callbacks;
 
   const dispatchParsedMessage = useCallback((msg: ParsedMidiMessage) => {
@@ -144,6 +148,7 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
         sysex: false,
       })) as unknown as MinimalMIDIAccess;
       accessRef.current = access;
+      setSysexGranted(Boolean(access.sysexEnabled));
       syncPorts(access);
       access.onstatechange = () => {
         if (accessRef.current) {
@@ -152,6 +157,32 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
       };
     } catch {
       setStatus('denied');
+    }
+  }, [supported, syncPorts]);
+
+  const connectWithSysex = useCallback(async (): Promise<boolean> => {
+    if (!supported) {
+      setStatus('unsupported');
+      return false;
+    }
+    try {
+      const access = (await navigator.requestMIDIAccess({
+        sysex: true,
+      })) as unknown as MinimalMIDIAccess;
+      accessRef.current = access;
+      const granted = Boolean(access.sysexEnabled);
+      setSysexGranted(granted);
+      syncPorts(access);
+      access.onstatechange = () => {
+        if (accessRef.current) {
+          syncPorts(accessRef.current);
+        }
+      };
+      return granted;
+    } catch {
+      setStatus('denied');
+      setSysexGranted(false);
+      return false;
     }
   }, [supported, syncPorts]);
 
@@ -201,6 +232,63 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
     setBleDeviceName('');
     setBleError('');
   }, [bleSupported]);
+
+  const sendSysex = useCallback((bytes: Uint8Array): { ok: boolean; error?: string } => {
+    const access = accessRef.current;
+    if (!access) {
+      return { ok: false, error: 'Connect USB MIDI with SysEx permission first.' };
+    }
+    if (!sysexGrantedRef.current && !access.sysexEnabled) {
+      return { ok: false, error: 'SysEx permission is not granted yet. Click Enable USB SysEx.' };
+    }
+    const outId = selectedOutputIdRef.current;
+    const out = outId ? access.outputs.get(outId) : undefined;
+    if (!out) {
+      return { ok: false, error: 'No USB MIDI Output port selected. Plug in your FM-1 via USB-C.' };
+    }
+    try {
+      out.send(bytes);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to send SysEx message.',
+      };
+    }
+  }, []);
+
+  const sendProgramChange = useCallback(
+    (bankIndex: number, programNumber: number, channel = 0): boolean => {
+      const ch = channel & 0x0f;
+      const bank = Math.max(0, Math.min(127, bankIndex));
+      const prog = Math.max(0, Math.min(127, programNumber));
+      let sent = false;
+
+      const access = accessRef.current;
+      const outId = selectedOutputIdRef.current;
+      const out = access && outId ? access.outputs.get(outId) : undefined;
+      if (out) {
+        try {
+          out.send([0xb0 | ch, 0, 0]);
+          out.send([0xb0 | ch, 32, bank]);
+          out.send([0xc0 | ch, prog]);
+          sent = true;
+        } catch {
+          // ignore
+        }
+      }
+
+      if (bleClientRef.current?.isConnected) {
+        void bleClientRef.current.send(0xb0 | ch, 0, 0);
+        void bleClientRef.current.send(0xb0 | ch, 32, bank);
+        void bleClientRef.current.send(0xc0 | ch, prog);
+        sent = true;
+      }
+
+      return sent;
+    },
+    [],
+  );
 
   const outputSink = useMemo<MidiOutputSink>(() => {
     const sendToTargets = (statusByte: number, d1: number, d2: number) => {
@@ -262,11 +350,13 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
   return {
     supported,
     status,
+    sysexGranted,
     inputs,
     outputs,
     selectedInputId,
     selectedOutputId,
     connect,
+    connectWithSysex,
     selectInput,
     selectOutput,
     bleSupported,
@@ -277,6 +367,8 @@ export function useMidiController(callbacks: MidiControllerCallbacks) {
     disconnectBle,
     midiOutTarget,
     setMidiOutTarget,
+    sendSysex,
+    sendProgramChange,
     outputSink,
     anyInputConnected,
     anyOutputConnected,

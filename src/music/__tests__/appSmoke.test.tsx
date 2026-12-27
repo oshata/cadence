@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 
 describe('App SSR smoke render', () => {
-  it('renders landmarks, 6 tabs, 37 piano keys, Grand Staff, and BLE/USB MIDI settings', () => {
+  it('renders landmarks, 7 tabs, 37 piano keys, Grand Staff, and BLE/USB MIDI settings', () => {
     const html = renderToStaticMarkup(<App />);
 
     expect(html).toContain('<header');
@@ -13,7 +13,9 @@ describe('App SSR smoke render', () => {
     expect(html).toContain('Circle of Fifths');
     expect(html).toContain('Songs');
     expect(html).toContain('Lessons &amp; Scales');
-    expect(html).toContain('Practice Quiz');
+    expect(html).toContain('Practice');
+    expect(html).toContain('FM-1 Patches');
+    expect(html).toContain('In Flashcards');
     expect(html).toContain('<dialog id="settings-dialog"');
     expect(html).toContain('M-VAVE FM-1');
     expect(html).toContain('class="grand-staff-svg');

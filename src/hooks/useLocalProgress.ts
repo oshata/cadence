@@ -2,6 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PianoPreset } from '../audio/pianoEngine';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
 import type { ProgressionDef } from '../music/progressions';
+import type { SongDef } from '../music/songs';
+import {
+  createCustomSrsCard,
+  createDefaultSrsDeck,
+  reviewSrsCard,
+  toLocalIsoDate,
+  type DailyPracticeLog,
+  type SrsCard,
+  type SrsRating,
+} from '../music/srs';
+import type { ChordQualityId } from '../music/theory';
 
 export type LabelMode = 'notes' | 'keys' | 'intervals' | 'off';
 
@@ -24,29 +35,38 @@ export interface PersistedState {
   synthEnabled: boolean;
   metronomeEnabled: boolean;
   customProgressions: ProgressionDef[];
+  importedSongs: SongDef[];
+  srsDeck: SrsCard[];
+  dailyLog: DailyPracticeLog;
 }
 
 const STORAGE_KEY = 'cadence:progress:v1';
 
-const DEFAULT_STATE: PersistedState = {
-  completedLessonIds: [],
-  quizStats: { answered: 0, correct: 0, bestStreak: 0 },
-  preset: 'grand',
-  labelMode: 'notes',
-  showFingering: true,
-  typingEnabled: true,
-  volume: 0.72,
-  keyboardLayout: '37-keys',
-  autoOctaveFollow: true,
-  synthEnabled: true,
-  metronomeEnabled: false,
-  customProgressions: [],
-};
+function createDefaultState(): PersistedState {
+  return {
+    completedLessonIds: [],
+    quizStats: { answered: 0, correct: 0, bestStreak: 0 },
+    preset: 'grand',
+    labelMode: 'notes',
+    showFingering: true,
+    typingEnabled: true,
+    volume: 0.72,
+    keyboardLayout: '37-keys',
+    autoOctaveFollow: true,
+    synthEnabled: true,
+    metronomeEnabled: false,
+    customProgressions: [],
+    importedSongs: [],
+    srsDeck: createDefaultSrsDeck(),
+    dailyLog: {},
+  };
+}
 
 function loadState(): PersistedState {
+  const defaults = createDefaultState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     return {
       completedLessonIds: Array.isArray(parsed.completedLessonIds)
@@ -94,10 +114,47 @@ function loadState(): PersistedState {
               p.steps.length > 0,
           )
         : [],
+      importedSongs: Array.isArray(parsed.importedSongs)
+        ? parsed.importedSongs.filter(
+            (s): s is SongDef =>
+              Boolean(s) &&
+              typeof s.id === 'string' &&
+              typeof s.title === 'string' &&
+              Array.isArray(s.notes) &&
+              s.notes.length > 0,
+          )
+        : [],
+      srsDeck:
+        Array.isArray(parsed.srsDeck) && parsed.srsDeck.length > 0
+          ? parsed.srsDeck.filter(
+              (c): c is SrsCard =>
+                Boolean(c) &&
+                typeof c.id === 'string' &&
+                typeof c.symbol === 'string' &&
+                typeof c.dueAt === 'number',
+            )
+          : defaults.srsDeck,
+      dailyLog:
+        parsed.dailyLog && typeof parsed.dailyLog === 'object' ? parsed.dailyLog : {},
     };
   } catch {
-    return DEFAULT_STATE;
+    return defaults;
   }
+}
+
+function incrementDaily(
+  log: DailyPracticeLog,
+  field: 'reviews' | 'quizCorrect' | 'lessonsCompleted',
+): DailyPracticeLog {
+  const today = toLocalIsoDate();
+  const prev = log[today] ?? { reviews: 0, quizCorrect: 0, lessonsCompleted: 0 };
+  return {
+    ...log,
+    [today]: {
+      ...prev,
+      [field]: prev[field] + 1,
+    },
+  };
 }
 
 export function useLocalProgress() {
@@ -117,6 +174,7 @@ export function useLocalProgress() {
       return {
         ...prev,
         completedLessonIds: [...prev.completedLessonIds, lessonId],
+        dailyLog: incrementDaily(prev.dailyLog, 'lessonsCompleted'),
       };
     });
   }, []);
@@ -129,11 +187,17 @@ export function useLocalProgress() {
         correct: prev.quizStats.correct + (isCorrect ? 1 : 0),
         bestStreak: Math.max(prev.quizStats.bestStreak, nextStreak),
       },
+      dailyLog: isCorrect ? incrementDaily(prev.dailyLog, 'quizCorrect') : prev.dailyLog,
     }));
   }, []);
 
   const updatePreference = useCallback(
-    <K extends keyof Omit<PersistedState, 'completedLessonIds' | 'quizStats'>>(
+    <
+      K extends keyof Omit<
+        PersistedState,
+        'completedLessonIds' | 'quizStats' | 'srsDeck' | 'dailyLog' | 'importedSongs'
+      >,
+    >(
       key: K,
       value: PersistedState[K],
     ) => {
@@ -160,11 +224,43 @@ export function useLocalProgress() {
     }));
   }, []);
 
+  const addImportedSong = useCallback((song: SongDef) => {
+    setState((prev) => ({
+      ...prev,
+      importedSongs: [song, ...prev.importedSongs].slice(0, 12),
+    }));
+  }, []);
+
+  const deleteImportedSong = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      importedSongs: prev.importedSongs.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const reviewCard = useCallback((cardId: string, rating: SrsRating) => {
+    setState((prev) => ({
+      ...prev,
+      srsDeck: prev.srsDeck.map((c) => (c.id === cardId ? reviewSrsCard(c, rating) : c)),
+      dailyLog: incrementDaily(prev.dailyLog, 'reviews'),
+    }));
+  }, []);
+
+  const addCardToDeck = useCallback((rootPc: number, qualityId: ChordQualityId) => {
+    setState((prev) => {
+      const card = createCustomSrsCard(rootPc, qualityId);
+      if (prev.srsDeck.some((c) => c.id === card.id)) return prev;
+      return { ...prev, srsDeck: [...prev.srsDeck, card] };
+    });
+  }, []);
+
   const resetProgress = useCallback(() => {
     setState((prev) => ({
       ...prev,
       completedLessonIds: [],
       quizStats: { answered: 0, correct: 0, bestStreak: 0 },
+      srsDeck: createDefaultSrsDeck(),
+      dailyLog: {},
     }));
   }, []);
 
@@ -175,6 +271,10 @@ export function useLocalProgress() {
     updatePreference,
     saveCustomProgression,
     deleteCustomProgression,
+    addImportedSong,
+    deleteImportedSong,
+    reviewCard,
+    addCardToDeck,
     resetProgress,
   };
 }

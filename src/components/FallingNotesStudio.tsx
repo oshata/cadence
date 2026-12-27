@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
 import { computeKeyboardLayout, type KeyboardLayoutMode } from '../music/keyboardLayout';
+import { parseMidiFile } from '../music/midiFileParser';
 import {
   SONGS,
   checkSongCheckpoint,
@@ -30,6 +31,9 @@ export interface SongSessionState {
 
 interface FallingNotesControlsProps {
   session: SongSessionState;
+  importedSongs: readonly SongDef[];
+  onImportMidiSong: (song: SongDef) => void;
+  onDeleteImportedSong: (songId: string) => void;
   onSelectSong: (songId: string) => void;
   onModeChange: (mode: SongPracticeMode) => void;
   onHandFilterChange: (filter: HandFilter) => void;
@@ -40,6 +44,9 @@ interface FallingNotesControlsProps {
 
 export function FallingNotesControls({
   session,
+  importedSongs,
+  onImportMidiSong,
+  onDeleteImportedSong,
   onSelectSong,
   onModeChange,
   onHandFilterChange,
@@ -47,33 +54,91 @@ export function FallingNotesControls({
   onTogglePlay,
   onRestart,
 }: FallingNotesControlsProps) {
-  const song = SONGS.find((s) => s.id === session.songId) ?? SONGS[0];
+  const [importNotice, setImportNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const allSongs = useMemo(() => [...importedSongs, ...SONGS], [importedSongs]);
+  const song = allSongs.find((s) => s.id === session.songId) ?? SONGS[0];
   const pct =
     session.totalCheckpoints > 0
       ? Math.round((session.matchedCount / session.totalCheckpoints) * 100)
       : 0;
 
+  const handleMidiUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const result = parseMidiFile(buf, file.name);
+      onImportMidiSong(result.song);
+      onSelectSong(result.song.id);
+      setImportNotice({
+        kind: 'success',
+        text: `Imported "${result.song.title}" (${result.song.notes.length} notes${
+          result.trimmedCount > 0 ? `, trimmed ${result.trimmedCount}` : ''
+        }).`,
+      });
+    } catch (err) {
+      setImportNotice({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not parse MIDI file.',
+      });
+    }
+  };
+
   return (
     <div className="explorer-grid">
       <div className="section-stack">
         <div className="field-block">
-          <span className="field-label">1. Select Song or Etude</span>
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <span className="field-label">1. Select Song or Import .mid</span>
+            <label className="btn btn-secondary btn-sm">
+              Import .mid File
+              <input
+                type="file"
+                accept=".mid,.midi,audio/midi"
+                className="visually-hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleMidiUpload(file);
+                }}
+              />
+            </label>
+          </div>
+          {importNotice && (
+            <div className={`feedback-banner ${importNotice.kind === 'success' ? 'is-success' : 'is-error'}`}>
+              <span aria-hidden="true">{importNotice.kind === 'success' ? '✓' : '✕'}</span>
+              <span>{importNotice.text}</span>
+            </div>
+          )}
           <div className="progression-presets">
-            {SONGS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="preset-card"
-                aria-pressed={session.songId === s.id}
-                onClick={() => onSelectSong(s.id)}
-              >
-                <span className="preset-genre">
-                  {s.level} · {s.keyLabel}
-                </span>
-                <span className="preset-name">{s.title}</span>
-                <span className="preset-roman">{s.composer}</span>
-              </button>
-            ))}
+            {allSongs.map((s) => {
+              const isImported = s.id.startsWith('imported-');
+              return (
+                <div key={s.id} className="preset-card-wrap">
+                  <button
+                    type="button"
+                    className="preset-card"
+                    aria-pressed={session.songId === s.id}
+                    onClick={() => onSelectSong(s.id)}
+                  >
+                    <span className="preset-genre">
+                      {s.level} · {s.keyLabel}
+                    </span>
+                    <span className="preset-name">{s.title}</span>
+                    <span className="preset-roman">{s.composer}</span>
+                  </button>
+                  {isImported && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger preset-del-btn"
+                      aria-label={`Delete ${s.title}`}
+                      onClick={() => onDeleteImportedSong(s.id)}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 

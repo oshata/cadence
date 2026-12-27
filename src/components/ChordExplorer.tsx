@@ -14,6 +14,8 @@ interface ChordExplorerProps {
   inversion: number;
   voicing: ChordVoicing;
   activeNotes: ReadonlySet<number>;
+  isInDeck: boolean;
+  onAddToDeck: (rootPc: number, qualityId: ChordQualityId) => void;
   onSelectRoot: (pc: number) => void;
   onSelectQuality: (q: ChordQualityId) => void;
   onSelectInversion: (inv: number) => void;
@@ -34,6 +36,8 @@ export function ChordExplorer({
   inversion,
   voicing,
   activeNotes,
+  isInDeck,
+  onAddToDeck,
   onSelectRoot,
   onSelectQuality,
   onSelectInversion,
@@ -179,6 +183,17 @@ export function ChordExplorer({
             onClick={() => setPracticeMatch((v) => !v)}
           >
             Practice Match
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={isInDeck}
+            onClick={() => {
+              onAddToDeck(rootPc, qualityId);
+              onAnnounce(`Added ${voicing.fullName} to flashcards`);
+            }}
+          >
+            {isInDeck ? '✓ In Flashcards' : '+ Add to Flashcards'}
           </button>
         </div>
 

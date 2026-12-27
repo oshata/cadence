@@ -9,6 +9,7 @@ import {
   type SongPracticeMode,
   type SongSessionState,
 } from './components/FallingNotesStudio';
+import { Fm1PatchStudio } from './components/Fm1PatchStudio';
 import { LessonsAndScales, type LearnSubView } from './components/LessonsAndScales';
 import { LiveHud } from './components/LiveHud';
 import { PianoKeyboard, type KeyHighlight } from './components/PianoKeyboard';
@@ -34,7 +35,7 @@ import {
   type SpelledNote,
 } from './music/theory';
 
-type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz';
+type TabId = 'chords' | 'progressions' | 'circle' | 'songs' | 'lessons' | 'quiz' | 'fm1';
 type NoteSource = 'pointer' | 'computer' | 'midi' | 'playback';
 
 const TABS: readonly { id: TabId; label: string }[] = [
@@ -43,7 +44,8 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: 'circle', label: 'Circle of Fifths' },
   { id: 'songs', label: 'Songs' },
   { id: 'lessons', label: 'Lessons & Scales' },
-  { id: 'quiz', label: 'Practice Quiz' },
+  { id: 'quiz', label: 'Practice' },
+  { id: 'fm1', label: 'FM-1 Patches' },
 ];
 
 export function App() {
@@ -55,6 +57,10 @@ export function App() {
     updatePreference,
     saveCustomProgression,
     deleteCustomProgression,
+    addImportedSong,
+    deleteImportedSong,
+    reviewCard,
+    addCardToDeck,
     resetProgress,
   } = useLocalProgress();
 
@@ -101,9 +107,13 @@ export function App() {
     currentCheckpoint: null,
   });
   const [songRestartToken, setSongRestartToken] = useState(0);
+  const allSongs = useMemo(
+    () => [...progress.importedSongs, ...SONGS],
+    [progress.importedSongs],
+  );
   const activeSong = useMemo(
-    () => SONGS.find((s) => s.id === songSession.songId) ?? SONGS[0],
-    [songSession.songId],
+    () => allSongs.find((s) => s.id === songSession.songId) ?? SONGS[0],
+    [allSongs, songSession.songId],
   );
 
   // Active pressed notes tracked per source so overlapping inputs never cut off early
@@ -531,6 +541,8 @@ export function App() {
               inversion={chordInversion}
               voicing={chordVoicing}
               activeNotes={activeNotes}
+              isInDeck={progress.srsDeck.some((c) => c.id === `${chordRootPc}-${chordQualityId}`)}
+              onAddToDeck={addCardToDeck}
               onSelectRoot={setChordRootPc}
               onSelectQuality={handleSelectChordQuality}
               onSelectInversion={setChordInversion}
@@ -578,6 +590,20 @@ export function App() {
           {activeTab === 'songs' && (
             <FallingNotesControls
               session={songSession}
+              importedSongs={progress.importedSongs}
+              onImportMidiSong={addImportedSong}
+              onDeleteImportedSong={(id) => {
+                deleteImportedSong(id);
+                if (songSession.songId === id) {
+                  setSongSession((prev) => ({
+                    ...prev,
+                    songId: SONGS[0].id,
+                    isPlaying: false,
+                    finished: false,
+                  }));
+                  setSongRestartToken((t) => t + 1);
+                }
+              }}
               onSelectSong={(id) => {
                 pianoEngine.releaseAll();
                 setSongSession((prev) => ({
@@ -656,9 +682,26 @@ export function App() {
               activeNotes={activeNotes}
               lastPressedMidi={lastPressedMidi}
               stats={progress.quizStats}
+              srsDeck={progress.srsDeck}
+              dailyLog={progress.dailyLog}
+              onReviewCard={reviewCard}
               onRecordResult={recordQuizResult}
               onHighlightQuizNotes={handleHighlightQuizNotes}
               onPlaybackNotesChange={setPlaybackNotes}
+              onAnnounce={announce}
+            />
+          )}
+
+          {activeTab === 'fm1' && (
+            <Fm1PatchStudio
+              midiSupported={midi.supported}
+              sysexGranted={midi.sysexGranted}
+              outputs={midi.outputs}
+              selectedOutputId={midi.selectedOutputId}
+              onEnableSysex={midi.connectWithSysex}
+              onSelectOutput={midi.selectOutput}
+              onSendSysex={midi.sendSysex}
+              onSendProgramChange={midi.sendProgramChange}
               onAnnounce={announce}
             />
           )}
