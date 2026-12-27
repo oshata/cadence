@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pianoEngine } from '../audio/pianoEngine';
-import { evaluateBeginnerAttempt } from '../music/beginnerCoach';
+import {
+  evaluateBeginnerAttempt,
+  type DailyPracticeGoalSummary,
+} from '../music/beginnerCoach';
 import { formatMidiSimple } from '../music/theory';
 import { HandFingerGuide, type ActiveFingerHint } from './HandFingerGuide';
 
@@ -85,6 +88,7 @@ export const BEGINNER_FIRST_WIN_STEPS: readonly BeginnerStepDef[] = [
 interface BeginnerHomeProps {
   practiceNotes: ReadonlySet<number>;
   anyMidiConnected: boolean;
+  practiceGoal?: DailyPracticeGoalSummary;
   onConsumeRolledNotes: () => void;
   onHighlightTarget: (target: BeginnerGuideTarget | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
@@ -98,6 +102,7 @@ interface BeginnerHomeProps {
 export function BeginnerHome({
   practiceNotes,
   anyMidiConnected,
+  practiceGoal,
   onConsumeRolledNotes,
   onHighlightTarget,
   onPlaybackNotesChange,
@@ -197,9 +202,43 @@ export function BeginnerHome({
       <section className="beginner-hero-card" aria-label="60-second beginner piano start">
         <div className="beginner-hero-top">
           <div className="section-stack" style={{ gap: '0.45rem' }}>
-            <span className="note-pill is-root" style={{ alignSelf: 'flex-start' }}>
-              {completedAll ? '🎉 First 4 Steps Complete!' : currentStep.badge}
-            </span>
+            <div className="controls-row" style={{ gap: '0.55rem' }}>
+              <span className="note-pill is-root">
+                {completedAll ? '🎉 First 4 Steps Complete!' : currentStep.badge}
+              </span>
+              {practiceGoal && (() => {
+                const r = 10;
+                const circ = 2 * Math.PI * r;
+                const offset = circ * (1 - practiceGoal.pct / 100);
+                return (
+                  <span
+                    className={`practice-goal-pill ${practiceGoal.goalMet ? 'is-met' : ''}`}
+                    aria-label={`Daily practice goal: ${practiceGoal.todayMinutes} of ${practiceGoal.goalMinutes} minutes`}
+                  >
+                    <svg width="24" height="24" viewBox="0 0 24 24" className="goal-ring-svg" aria-hidden="true">
+                      <circle cx="12" cy="12" r={r} className="goal-ring-track" />
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r={r}
+                        className="goal-ring-fill"
+                        strokeDasharray={circ}
+                        strokeDashoffset={offset}
+                        transform="rotate(-90 12 12)"
+                      />
+                    </svg>
+                    <span>
+                      {practiceGoal.goalMet
+                        ? `✓ ${practiceGoal.goalMinutes}m Goal!`
+                        : `${practiceGoal.todayMinutes} / ${practiceGoal.goalMinutes} min today`}
+                    </span>
+                    {practiceGoal.streakDays > 0 && (
+                      <span className="goal-streak-badge">🔥 {practiceGoal.streakDays}d</span>
+                    )}
+                  </span>
+                );
+              })()}
+            </div>
             <h2 className="chord-title-lg" style={{ fontSize: 'clamp(1.35rem, 1.1rem + 0.8vw, 1.85rem)' }}>
               {completedAll
                 ? 'You just played your first piano chords!'

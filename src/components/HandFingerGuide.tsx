@@ -6,10 +6,11 @@ export interface ActiveFingerHint {
 
 interface HandFingerGuideProps {
   activeFingers: readonly ActiveFingerHint[];
+  hand?: 'right' | 'left';
   caption?: string;
 }
 
-const FINGER_GEOM: readonly {
+interface FingerGeom {
   finger: number;
   label: string;
   x: number;
@@ -20,7 +21,9 @@ const FINGER_GEOM: readonly {
   rotate?: string;
   badgeX: number;
   badgeY: number;
-}[] = [
+}
+
+const RIGHT_HAND_FINGERS: readonly FingerGeom[] = [
   { finger: 1, label: 'Thumb', x: 18, y: 54, w: 18, h: 36, rx: 9, rotate: 'rotate(-26 27 72)', badgeX: 22, badgeY: 42 },
   { finger: 2, label: 'Index', x: 46, y: 20, w: 17, h: 52, rx: 8.5, badgeX: 54.5, badgeY: 12 },
   { finger: 3, label: 'Middle', x: 70, y: 12, w: 17, h: 58, rx: 8.5, badgeX: 78.5, badgeY: 4 },
@@ -28,14 +31,28 @@ const FINGER_GEOM: readonly {
   { finger: 5, label: 'Pinky', x: 118, y: 31, w: 16, h: 42, rx: 8, badgeX: 126, badgeY: 22 },
 ];
 
+const LEFT_HAND_FINGERS: readonly FingerGeom[] = [
+  { finger: 5, label: 'Pinky', x: 20, y: 31, w: 16, h: 42, rx: 8, badgeX: 28, badgeY: 22 },
+  { finger: 4, label: 'Ring', x: 43, y: 18, w: 17, h: 52, rx: 8.5, badgeX: 51.5, badgeY: 10 },
+  { finger: 3, label: 'Middle', x: 67, y: 12, w: 17, h: 58, rx: 8.5, badgeX: 75.5, badgeY: 4 },
+  { finger: 2, label: 'Index', x: 91, y: 20, w: 17, h: 52, rx: 8.5, badgeX: 99.5, badgeY: 12 },
+  { finger: 1, label: 'Thumb', x: 118, y: 54, w: 18, h: 36, rx: 9, rotate: 'rotate(26 127 72)', badgeX: 132, badgeY: 42 },
+];
+
 export function HandFingerGuide({
   activeFingers,
-  caption = 'Right Hand Finger Guide',
+  hand = 'right',
+  caption,
 }: HandFingerGuideProps) {
   const byFinger = new Map<number, ActiveFingerHint>();
   for (const hint of activeFingers) {
     byFinger.set(hint.finger, hint);
   }
+
+  const isLeft = hand === 'left';
+  const fingers = isLeft ? LEFT_HAND_FINGERS : RIGHT_HAND_FINGERS;
+  const resolvedCaption = caption ?? (isLeft ? 'Left Hand Finger Guide' : 'Right Hand Finger Guide');
+  const legendText = isLeft ? '5 = Pinky · 1 = Thumb' : '1 = Thumb · 5 = Pinky';
 
   const ariaSummary = activeFingers
     .map((f) => `finger ${f.finger}${f.noteName ? ` on ${f.noteName}` : ''}`)
@@ -44,20 +61,20 @@ export function HandFingerGuide({
   return (
     <div className="hand-guide-box">
       <div className="hand-guide-header">
-        <span className="field-label">{caption}</span>
-        <span className="muted" style={{ fontSize: '0.74rem' }}>
-          1 = Thumb · 5 = Pinky
+        <span className="field-label">{resolvedCaption}</span>
+        <span className="muted" style={{ fontSize: '0.72rem' }}>
+          {legendText}
         </span>
       </div>
       <svg
         viewBox="0 -6 154 118"
         className="hand-guide-svg"
         role="img"
-        aria-label={`Right hand finger guide: ${ariaSummary || 'rest hand gently on keys'}`}
+        aria-label={`${isLeft ? 'Left' : 'Right'} hand finger guide: ${ariaSummary || 'rest hand gently on keys'}`}
       >
         {/* Palm */}
         <rect
-          x="36"
+          x={isLeft ? 22 : 36}
           y="58"
           width="96"
           height="46"
@@ -66,7 +83,7 @@ export function HandFingerGuide({
         />
 
         {/* Fingers 1–5 */}
-        {FINGER_GEOM.map((f) => {
+        {fingers.map((f) => {
           const hint = byFinger.get(f.finger);
           const cls = hint
             ? `hand-finger is-active is-${hint.role}`

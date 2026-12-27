@@ -48,6 +48,10 @@ import {
 } from './hooks/useLocalProgress';
 import { useTheme } from './hooks/useTheme';
 import { computePracticeAchievements } from './music/achievements';
+import {
+  computeDailyPracticeGoal,
+  type SafeJamGuide,
+} from './music/beginnerCoach';
 import type { FlowScoreSummary } from './music/flowScoring';
 import { detectPedalDoubleTap, isLowestTwoKeysCombo } from './music/handsFree';
 import type { ImprovBarGuide } from './music/improv';
@@ -145,6 +149,7 @@ export function App() {
     markLessonComplete,
     recordQuizResult,
     updatePreference,
+    recordPracticeSeconds,
     saveCustomProgression,
     deleteCustomProgression,
     addImportedSong,
@@ -163,6 +168,8 @@ export function App() {
     progress.uiMode === 'simple' ? 'start' : 'chords',
   );
   const [beginnerGuide, setBeginnerGuide] = useState<BeginnerGuideTarget | null>(null);
+  const [safeJamGuide, setSafeJamGuide] = useState<SafeJamGuide | null>(null);
+  const lastPlayActivityRef = useRef(0);
   const [focusMode, setFocusMode] = useState(false);
   const [startMidi, setStartMidi] = useState(48); // C3
   const layoutMode = progress.keyboardLayout;
@@ -361,6 +368,15 @@ export function App() {
   }, [fxSettings]);
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      if (lastPlayActivityRef.current > 0 && Date.now() - lastPlayActivityRef.current <= 15000) {
+        recordPracticeSeconds(10);
+      }
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [recordPracticeSeconds]);
+
+  useEffect(() => {
     return () => {
       grooveEngine.stop();
       for (const id of replayTimersRef.current) window.clearTimeout(id);
@@ -460,6 +476,7 @@ export function App() {
         setUsedTypingKeys(true);
       }
       if (source !== 'playback') {
+        lastPlayActivityRef.current = Date.now();
         pianoEngine.noteOn(midi, velocity, { fromExternalMidi: source === 'midi' });
         setLastVelocity(velocity);
         if (rolledGraceRef.current) {
@@ -535,6 +552,10 @@ export function App() {
   });
 
   const achievements = useMemo(() => computePracticeAchievements(progress), [progress]);
+  const dailyPracticeGoal = useMemo(
+    () => computeDailyPracticeGoal(progress.practiceSecondsByDate, 5),
+    [progress.practiceSecondsByDate],
+  );
 
   const handleApplyQuickProfile = useCallback(
     (profileId: QuickProfileId) => {
@@ -699,6 +720,7 @@ export function App() {
   const handleStopSound = useCallback(() => {
     grooveEngine.stop();
     setGroovePlaying(false);
+    setSafeJamGuide(null);
     stopTakeReplay();
     pianoEngine.releaseAll();
     sourcesRef.current.playback.clear();
@@ -774,6 +796,18 @@ export function App() {
           noteLabel: formatMidiSimple(m).name,
         });
       });
+    } else if (activeTab === 'chords' && safeJamGuide) {
+      rootPc = safeJamGuide.rootPc;
+      for (let m = startMidi; m <= endMidi; m++) {
+        const pc = normalizePc(m);
+        if (!safeJamGuide.safePcs.has(pc)) continue;
+        const isRoot = pc === safeJamGuide.rootPc;
+        map.set(m, {
+          role: isRoot ? 'root' : 'scale',
+          intervalLabel: isRoot ? '★' : '•',
+          noteLabel: formatMidiSimple(m).name,
+        });
+      }
     } else if (activeTab === 'chords') {
       rootPc = chordVoicing.root.pitchClass;
       staffNotes = chordVoicing.notes;
@@ -916,6 +950,7 @@ export function App() {
     layoutMode,
     learnSubView,
     quizHighlight,
+    safeJamGuide,
     songSession.currentCheckpoint,
     startMidi,
   ]);
@@ -1330,6 +1365,7 @@ export function App() {
             <BeginnerHome
               practiceNotes={practiceNotes}
               anyMidiConnected={midi.anyInputConnected}
+              practiceGoal={dailyPracticeGoal}
               onConsumeRolledNotes={consumeRolledNotes}
               onHighlightTarget={setBeginnerGuide}
               onPlaybackNotesChange={setPlaybackNotes}
@@ -1352,6 +1388,7 @@ export function App() {
               isInDeck={progress.srsDeck.some((c) => c.id === `${chordRootPc}-${chordQualityId}`)}
               simpleMode={isSimpleMode}
               onSwitchToFullStudio={() => handleSetUiMode('studio')}
+              onSafeJamGuide={setSafeJamGuide}
               onAddToDeck={addCardToDeck}
               onSelectRoot={setChordRootPc}
               onSelectQuality={handleSelectChordQuality}

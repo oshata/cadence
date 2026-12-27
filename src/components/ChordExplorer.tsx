@@ -3,6 +3,7 @@ import { pianoEngine } from '../audio/pianoEngine';
 import {
   BEGINNER_SONG_LOOPS,
   evaluateBeginnerAttempt,
+  type SafeJamGuide,
 } from '../music/beginnerCoach';
 import {
   CHROMATIC_ROOTS,
@@ -31,6 +32,7 @@ interface ChordExplorerProps {
   isInDeck: boolean;
   simpleMode?: boolean;
   onSwitchToFullStudio?: () => void;
+  onSafeJamGuide?: (guide: SafeJamGuide | null) => void;
   onAddToDeck: (rootPc: number, qualityId: ChordQualityId) => void;
   onSelectRoot: (pc: number) => void;
   onSelectQuality: (q: ChordQualityId) => void;
@@ -92,6 +94,7 @@ export function ChordExplorer({
   isInDeck,
   simpleMode = false,
   onSwitchToFullStudio,
+  onSafeJamGuide,
   onAddToDeck,
   onSelectRoot,
   onSelectQuality,
@@ -106,17 +109,25 @@ export function ChordExplorer({
   const [showBlackRoots, setShowBlackRoots] = useState(false);
   const [activeLoopId, setActiveLoopId] = useState(BEGINNER_SONG_LOOPS[0].id);
   const [loopJamActive, setLoopJamActive] = useState(false);
+  const [safeJamRunning, setSafeJamRunning] = useState(false);
+  const [handGuideSide, setHandGuideSide] = useState<'right' | 'left'>('right');
   const [loopStepIdx, setLoopStepIdx] = useState(0);
   const [loopDoneMsg, setLoopDoneMsg] = useState<string | null>(null);
   const loopAdvanceLockRef = useRef(false);
   const loopTimersRef = useRef<number[]>([]);
+  const safeJamIntervalRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       for (const t of loopTimersRef.current) window.clearTimeout(t);
       loopTimersRef.current = [];
+      if (safeJamIntervalRef.current !== null) {
+        window.clearInterval(safeJamIntervalRef.current);
+        safeJamIntervalRef.current = null;
+      }
+      onSafeJamGuide?.(null);
     };
-  }, []);
+  }, [onSafeJamGuide]);
 
   const maxInversions = voicing.notes.length;
   const targetPcs = new Set(voicing.notes.map((n) => n.pitchClass));
@@ -140,6 +151,47 @@ export function ChordExplorer({
   const midiList = voicing.notes.map((n) => n.midi);
   const activeLoop =
     BEGINNER_SONG_LOOPS.find((l) => l.id === activeLoopId) ?? BEGINNER_SONG_LOOPS[0];
+
+  // No-Wrong-Notes Beginner Jam backing loop
+  useEffect(() => {
+    if (!simpleMode || !safeJamRunning) {
+      if (safeJamIntervalRef.current !== null) {
+        window.clearInterval(safeJamIntervalRef.current);
+        safeJamIntervalRef.current = null;
+      }
+      onSafeJamGuide?.(null);
+      return;
+    }
+
+    let step = 0;
+    const playStep = () => {
+      const ch = activeLoop.chords[step % activeLoop.chords.length];
+      setLoopStepIdx(step % activeLoop.chords.length);
+      const built = buildChordVoicing(ch.rootPc, ch.qualityId, { baseOctave: 3 });
+      pianoEngine.playChord(
+        built.notes.map((n) => n.midi),
+        1650,
+        24,
+      );
+      onSafeJamGuide?.({
+        rootPc: activeLoop.homePc,
+        safePcs: new Set(activeLoop.safeScalePcs),
+        loopName: activeLoop.name,
+        chordLabel: ch.label,
+      });
+      step += 1;
+    };
+
+    playStep();
+    safeJamIntervalRef.current = window.setInterval(playStep, 1850);
+    return () => {
+      if (safeJamIntervalRef.current !== null) {
+        window.clearInterval(safeJamIntervalRef.current);
+        safeJamIntervalRef.current = null;
+      }
+      onSafeJamGuide?.(null);
+    };
+  }, [activeLoop, onSafeJamGuide, safeJamRunning, simpleMode]);
 
   const simpleAttempt = useMemo(
     () => evaluateBeginnerAttempt(midiList, activeNotes, 'chord-pcs'),
@@ -233,8 +285,22 @@ export function ChordExplorer({
     const activeMood = EASY_MOODS.find((m) => m.id === qualityId);
     const rootNoteName = voicing.notes[0]?.name ?? 'C';
     const otherNoteNames = voicing.notes.slice(1).map((n) => n.name).join(' and ');
+    const chosenFingering =
+      handGuideSide === 'left' ? voicing.lhFingering : voicing.rhFingering;
     const fingerHints: ActiveFingerHint[] = voicing.notes.map((n, i) => ({
-      finger: voicing.rhFingering[i] ?? (i === 0 ? 1 : i === 1 ? 3 : 5),
+      finger:
+        chosenFingering[i] ??
+        (handGuideSide === 'left'
+          ? i === 0
+            ? 5
+            : i === 1
+              ? 3
+              : 1
+          : i === 0
+            ? 1
+            : i === 1
+              ? 3
+              : 5),
       role: i === 0 ? 'root' : 'chord',
       noteName: n.name,
     }));
@@ -319,8 +385,9 @@ export function ChordExplorer({
               <div className="why-box" style={{ flex: '1 1 180px' }}>
                 <span className="field-label">How to Play It Below</span>
                 <p style={{ fontSize: '0.86rem' }}>
-                  Start on the glowing <strong>pink {rootNoteName}</strong> key with finger 1, then
-                  press the glowing <strong>blue {otherNoteNames}</strong> keys together.
+                  Start on the glowing <strong>pink {rootNoteName}</strong> key with finger{' '}
+                  {fingerHints[0]?.finger ?? 1}, then press the glowing{' '}
+                  <strong>blue {otherNoteNames}</strong> keys together.
                 </p>
                 <div className="note-pills" style={{ marginBlockStart: '0.45rem' }}>
                   {simpleAttempt.noteStates.map((ns, idx) => (
@@ -334,7 +401,31 @@ export function ChordExplorer({
                   ))}
                 </div>
               </div>
-              <HandFingerGuide activeFingers={fingerHints} caption="Right Hand" />
+              <div className="hand-guide-wrap">
+                <div className="sub-switcher hand-side-toggle" role="group" aria-label="Hand diagram side">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={handGuideSide === 'right'}
+                    onClick={() => setHandGuideSide('right')}
+                  >
+                    Right
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={handGuideSide === 'left'}
+                    onClick={() => setHandGuideSide('left')}
+                  >
+                    Left
+                  </button>
+                </div>
+                <HandFingerGuide
+                  activeFingers={fingerHints}
+                  hand={handGuideSide}
+                  caption={handGuideSide === 'left' ? 'Left Hand' : 'Right Hand'}
+                />
+              </div>
             </div>
 
             <div className="controls-row">
@@ -395,7 +486,14 @@ export function ChordExplorer({
               </p>
             </div>
             <div className="controls-row">
-              <button type="button" className="btn btn-sm btn-secondary" onClick={previewLoop}>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => {
+                  setSafeJamRunning(false);
+                  previewLoop();
+                }}
+              >
                 ▶ Hear Loop
               </button>
               <button
@@ -404,6 +502,7 @@ export function ChordExplorer({
                 aria-pressed={loopJamActive}
                 onClick={() => {
                   const next = !loopJamActive;
+                  setSafeJamRunning(false);
                   setLoopJamActive(next);
                   if (next) {
                     loadLoopChord(activeLoop.id, 0);
@@ -412,8 +511,36 @@ export function ChordExplorer({
               >
                 {loopJamActive ? '● Playing Along' : 'Play Along'}
               </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${safeJamRunning ? 'btn-danger' : 'btn-primary'}`}
+                aria-pressed={safeJamRunning}
+                onClick={() => {
+                  const next = !safeJamRunning;
+                  setLoopJamActive(false);
+                  setSafeJamRunning(next);
+                  if (next) {
+                    onAnnounce(`Started No-Wrong-Notes Jam over ${activeLoop.name}`);
+                  } else {
+                    pianoEngine.releaseAll();
+                    onAnnounce('Stopped Jam Over Loop');
+                  }
+                }}
+              >
+                {safeJamRunning ? '■ Stop Jam' : '✨ Jam Over Loop'}
+              </button>
             </div>
           </div>
+
+          {safeJamRunning && (
+            <div className="feedback-banner is-success" role="status">
+              <span aria-hidden="true">✨</span>
+              <span>
+                <strong>No-Wrong-Notes Jam!</strong> Tap ANY glowing key on the piano below to
+                improvise a melody over <strong>{activeLoop.name}</strong> — every lit key sounds great!
+              </span>
+            </div>
+          )}
 
           <div className="chip-group" role="group" aria-label="4-chord song style">
             {BEGINNER_SONG_LOOPS.map((loop) => (
@@ -451,16 +578,93 @@ export function ChordExplorer({
           </div>
         </section>
 
-        {onSwitchToFullStudio && (
-          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+        <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => window.print()}
+            >
+              🖨 Print Easy Cheat Sheet
+            </button>
             <span className="muted" style={{ fontSize: '0.8rem' }}>
-              Want all 19 jazz chords, slash inversions, pro voicings, or voice-leading arcs?
+              Keep a 1-page desk reference right behind your keyboard
             </span>
+          </div>
+          {onSwitchToFullStudio && (
             <button type="button" className="btn btn-sm" onClick={onSwitchToFullStudio}>
               Switch to Full Studio →
             </button>
+          )}
+        </div>
+
+        {/* 1-Page Ink-Friendly Printable Beginner Desk Poster (only shown when printing) */}
+        <section className="print-only-cheatsheet" aria-hidden="true">
+          <h2>Cadence — Beginner Piano &amp; Chord Cheat Sheet</h2>
+          <p>
+            <strong>Home Anchor (Middle C):</strong> Find the group of 2 black keys in the middle of
+            your keyboard — the white key right to its left is <strong>Middle C</strong>.
+          </p>
+          <div className="print-cheat-grid">
+            {[
+              { title: 'Happy & Bright (C Major)', notes: 'C – E – G', fingers: 'RH: 1 – 3 – 5', pcs: [0, 4, 7] },
+              { title: 'Sad & Emotional (A Minor)', notes: 'A – C – E', fingers: 'RH: 1 – 3 – 5', pcs: [9, 0, 4] },
+              { title: 'Dreamy & Chill (F Maj7)', notes: 'F – A – C – E', fingers: 'RH: 1 – 2 – 3 – 5', pcs: [5, 9, 0, 4] },
+              { title: 'Heroic & Hopeful (C Sus4)', notes: 'C – F – G', fingers: 'RH: 1 – 4 – 5', pcs: [0, 5, 7] },
+            ].map((item) => {
+              const whitePcs = [0, 2, 4, 5, 7, 9, 11];
+              const blackSlots = [
+                { pc: 1, x: 15 },
+                { pc: 3, x: 37 },
+                { pc: 6, x: 81 },
+                { pc: 8, x: 103 },
+                { pc: 10, x: 125 },
+              ];
+              return (
+                <div key={item.title} className="print-cheat-card">
+                  <strong>{item.title}</strong>
+                  <div>
+                    Keys: {item.notes} · {item.fingers}
+                  </div>
+                  <svg viewBox="0 0 156 54" width="156" height="54">
+                    {whitePcs.map((pc, i) => (
+                      <rect
+                        key={pc}
+                        x={1 + i * 22}
+                        y={1}
+                        width={21}
+                        height={50}
+                        rx={3}
+                        fill={item.pcs.includes(pc) ? '#ffd2f4' : '#ffffff'}
+                        stroke="#333333"
+                        strokeWidth={1.2}
+                      />
+                    ))}
+                    {blackSlots.map((b) => (
+                      <rect
+                        key={b.pc}
+                        x={b.x}
+                        y={1}
+                        width={13}
+                        height={31}
+                        rx={2}
+                        fill={item.pcs.includes(b.pc) ? '#b81d8a' : '#222222'}
+                      />
+                    ))}
+                  </svg>
+                </div>
+              );
+            })}
           </div>
-        )}
+          <h3>3 Instant 4-Chord Song Loops</h3>
+          <ul>
+            {BEGINNER_SONG_LOOPS.map((l) => (
+              <li key={l.id}>
+                <strong>{l.name}:</strong> {l.chords.map((c) => c.label).join(' → ')} ({l.vibe})
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     );
   }

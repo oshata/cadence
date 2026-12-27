@@ -27,10 +27,11 @@ test.describe('Cadence E2E & Visual QA', () => {
     );
     expect(desktopOverflow).toBe(true);
 
-    // Simple Mode: Start Here interactive 4-step guide + Hand Finger Guide SVG
+    // Simple Mode: Start Here interactive 4-step guide + Hand Finger Guide SVG + Daily Practice Goal Ring
     await expect(page.getByRole('tab')).toHaveCount(4);
     await expect(page.getByText('Find Your Home Key (Middle C)')).toBeVisible();
     await expect(page.locator('svg.hand-guide-svg')).toBeVisible();
+    await expect(page.locator('.practice-goal-pill')).toBeVisible();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
 
@@ -44,23 +45,35 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-popover.png`, fullPage: true });
     await page.getByRole('button', { name: 'Done', exact: true }).click();
 
-    // Simple Mode: Easy Chords (4 plain-English moods, Hand Guide, and 4-Chord Instant Jam)
+    // Simple Mode: Easy Chords (4 plain-English moods, Right/Left Hand Guide, No-Wrong-Notes Jam & Print Cheat Sheet)
     await page.getByRole('tab', { name: 'Easy Chords' }).click();
     await expect(page.getByRole('button', { name: /Happy & Bright/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Sad & Emotional/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Dreamy & Chill/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Heroic & Hopeful/ })).toBeVisible();
     await expect(page.locator('svg.hand-guide-svg')).toBeVisible();
+    await page.getByRole('button', { name: 'Left', exact: true }).click();
+    await expect(page.getByText('Left Hand', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Right', exact: true }).click();
     await expect(page.getByText('3. Play a Real 4-Chord Song Loop')).toBeVisible();
     await expect(page.getByRole('button', { name: 'JRPG Ballad' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Print Easy Cheat Sheet/ })).toBeVisible();
+    await page.getByRole('button', { name: /Jam Over Loop/ }).click();
+    await expect(page.getByText(/No-Wrong-Notes Jam!/)).toBeVisible();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-jam.png`, fullPage: true });
+    await page.getByRole('button', { name: /Stop Jam/ }).click();
     await page.getByRole('button', { name: /Sad & Emotional/ }).click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
 
-    // Simple Mode: Play Songs (calm starter view)
+    // Simple Mode: Play Songs (calm starter view + Two-Hand color legend)
     await page.getByRole('tab', { name: 'Play Songs' }).click();
     await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
+    await page.getByRole('button', { name: 'Both Hands (Easy Bass)' }).click();
+    await expect(page.getByText('Left Hand (Blue bars)')).toBeVisible();
+    await page.getByRole('button', { name: 'One Hand (Easiest)' }).click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-songs.png`, fullPage: true });
 
@@ -71,10 +84,11 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-lessons.png`, fullPage: true });
 
-    // Simple Mode: Connect Keyboard & Settings modal
+    // Simple Mode: Connect Keyboard & Settings modal (3-step FM-1 setup check)
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Connect Keyboard & Settings' })).toBeVisible();
-    await expect(page.getByText('1. Connect Your Keyboard (M-VAVE FM-1 or Any MIDI)')).toBeVisible();
+    await expect(page.getByText('1. Connect Your Keyboard (3-Step FM-1 / MIDI Setup)')).toBeVisible();
+    await expect(page.getByText('Hear FM-1 Speakers Only')).toBeVisible();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-settings.png`, fullPage: true });
     await page.getByRole('button', { name: 'Done', exact: true }).click();

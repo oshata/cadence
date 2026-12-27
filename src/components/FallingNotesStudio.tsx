@@ -420,6 +420,18 @@ export function FallingNotesControls({
                   Both Hands (Easy Bass)
                 </button>
               </div>
+              {session.handFilter === 'both' && (
+                <div className="hand-roll-legend" aria-label="Falling note hand colors">
+                  <span className="legend-item">
+                    <span className="legend-swatch chord" />
+                    Left Hand (Blue bars)
+                  </span>
+                  <span className="legend-item">
+                    <span className="legend-swatch root" />
+                    Right Hand (Pink bars)
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="field-block">

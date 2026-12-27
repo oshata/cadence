@@ -102,7 +102,16 @@ export interface BeginnerSongLoop {
   id: string;
   name: string;
   vibe: string;
+  homePc: number;
+  safeScalePcs: readonly number[];
   chords: readonly BeginnerSongLoopChord[];
+}
+
+export interface SafeJamGuide {
+  rootPc: number;
+  safePcs: ReadonlySet<number>;
+  loopName: string;
+  chordLabel: string;
 }
 
 export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
@@ -110,6 +119,8 @@ export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
     id: 'pop-anthem',
     name: 'Pop Anthem',
     vibe: 'Bright & iconic — used in hundreds of hit songs',
+    homePc: 0,
+    safeScalePcs: [0, 2, 4, 7, 9], // C Major pentatonic (C, D, E, G, A)
     chords: [
       { rootPc: 0, qualityId: 'major', label: 'C Major', mood: 'Happy' },
       { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Bright' },
@@ -121,6 +132,8 @@ export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
     id: 'jrpg-ballad',
     name: 'JRPG Ballad',
     vibe: 'Nostalgic Final Fantasy & anime movie mood',
+    homePc: 9,
+    safeScalePcs: [9, 0, 2, 4, 7], // A Minor pentatonic (A, C, D, E, G)
     chords: [
       { rootPc: 9, qualityId: 'minor', label: 'A Minor', mood: 'Emotional' },
       { rootPc: 5, qualityId: 'major', label: 'F Major', mood: 'Lift' },
@@ -132,6 +145,8 @@ export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
     id: 'vaporwave-sunset',
     name: 'Vaporwave Sunset',
     vibe: 'Dreamy late-night synth chords',
+    homePc: 0,
+    safeScalePcs: [0, 2, 4, 7, 9], // C Major / A Minor pentatonic
     chords: [
       { rootPc: 5, qualityId: 'maj7', label: 'F Maj7', mood: 'Dreamy' },
       { rootPc: 7, qualityId: 'major', label: 'G Major', mood: 'Glow' },
@@ -140,6 +155,54 @@ export const BEGINNER_SONG_LOOPS: readonly BeginnerSongLoop[] = [
     ],
   },
 ];
+
+export interface DailyPracticeGoalSummary {
+  todaySeconds: number;
+  todayMinutes: number;
+  goalMinutes: number;
+  pct: number;
+  streakDays: number;
+  goalMet: boolean;
+}
+
+export function computeDailyPracticeGoal(
+  secondsByDate: Readonly<Record<string, number>>,
+  goalMinutes = 5,
+  todayIso?: string,
+): DailyPracticeGoalSummary {
+  const now = todayIso ? new Date(`${todayIso}T12:00:00`) : new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayKey = todayIso ?? fmt(now);
+  const todaySeconds = Math.max(0, Math.round(secondsByDate[todayKey] ?? 0));
+  const goalSeconds = Math.max(60, goalMinutes * 60);
+  const todayMinutes = Math.round((todaySeconds / 60) * 10) / 10;
+  const pct = Math.min(100, Math.round((todaySeconds / goalSeconds) * 100));
+
+  // Count consecutive days with >= 30 seconds of active play (starting today or yesterday)
+  let streakDays = 0;
+  const cursor = new Date(now.getTime());
+  if ((secondsByDate[fmt(cursor)] ?? 0) < 30) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while ((secondsByDate[fmt(cursor)] ?? 0) >= 30 && streakDays < 365) {
+    streakDays += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return {
+    todaySeconds,
+    todayMinutes,
+    goalMinutes,
+    pct,
+    streakDays,
+    goalMet: todaySeconds >= goalSeconds,
+  };
+}
+
+export function isFm1DeviceName(name: string): boolean {
+  return /fm-?1|m-?vave|sinco/i.test(name);
+}
 
 export function getNextSuggestion<T extends { id: string }>(
   currentId: string,

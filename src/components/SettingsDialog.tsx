@@ -11,6 +11,7 @@ import {
 import { KEYBOARD_BINDINGS } from '../hooks/useKeyboardInput';
 import type { PracticeAchievement } from '../music/achievements';
 import type { KeyboardLayoutMode } from '../music/keyboardLayout';
+import { isFm1DeviceName } from '../music/beginnerCoach';
 import { QUICK_PROFILES, type QuickProfileId } from '../music/quickProfiles';
 import { formatMidiSimple } from '../music/theory';
 import { useOfflineStatus } from '../swRegister';
@@ -123,8 +124,18 @@ export function SettingsDialog({
   onRestoreBackup,
 }: SettingsDialogProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [hasTestedKey, setHasTestedKey] = useState(false);
   const [backupNotice, setBackupNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const { online, swReady } = useOfflineStatus();
+
+  useEffect(() => {
+    if (activeNotes && activeNotes.size > 0) {
+      setHasTestedKey(true);
+    }
+  }, [activeNotes]);
+
+  const fm1Detected =
+    isFm1DeviceName(bleDeviceName) || midiInputs.some((inp) => isFm1DeviceName(inp.name));
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -192,104 +203,158 @@ export function SettingsDialog({
 
       {simpleMode ? (
         <div className="dialog-body">
-          {/* 1. Connect Keyboard */}
+          {/* 1. Connect Keyboard — 3-Step M-VAVE FM-1 Setup Check */}
           <section className="dialog-section" aria-labelledby="simple-connect-heading">
             <h2 id="simple-connect-heading" className="field-label">
-              1. Connect Your Keyboard (M-VAVE FM-1 or Any MIDI)
+              1. Connect Your Keyboard (3-Step FM-1 / MIDI Setup)
             </h2>
-            <p className="muted" style={{ fontSize: '0.84rem' }}>
-              Plug in via USB-C or pair wirelessly over Bluetooth — keys you press will light up live
-              on screen.
+            <p className="muted" style={{ fontSize: '0.82rem' }}>
+              Plug in your M-VAVE FM-1 via USB-C or pair wirelessly over Bluetooth so real keys light
+              up here.
             </p>
-            <div className="controls-row">
-              {midiSupported && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onConnectMidi}>
-                  {midiStatus === 'connected' ? '✓ USB MIDI Connected (Refresh)' : 'Connect USB MIDI'}
-                </button>
-              )}
-              {bleSupported &&
-                (bleStatus === 'connected' ? (
-                  <>
-                    <span className="status-pill is-connected">
-                      <span className="badge-dot" aria-hidden="true" />
-                      Paired: {bleDeviceName}
-                    </span>
+
+            {/* Step 1: Connect */}
+            <div className="setup-step-row">
+              <span className={`setup-step-num ${anyMidiConnected ? 'is-done' : ''}`}>
+                {anyMidiConnected ? '✓' : '1'}
+              </span>
+              <div className="setup-step-body">
+                <strong>Connect USB-C or Bluetooth</strong>
+                <div className="controls-row" style={{ marginBlockStart: '0.35rem' }}>
+                  {midiSupported && (
                     <button
                       type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={onDisconnectBle}
+                      className="btn btn-secondary btn-sm"
+                      onClick={onConnectMidi}
                     >
-                      Disconnect
+                      {midiStatus === 'connected'
+                        ? '✓ USB Connected (Refresh)'
+                        : 'Connect USB MIDI'}
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={bleStatus === 'connecting'}
-                    onClick={onConnectBle}
-                  >
-                    {bleStatus === 'connecting' ? 'Pairing…' : 'Pair Bluetooth MIDI (FM-1)'}
-                  </button>
-                ))}
-            </div>
-            {!midiSupported && !bleSupported && (
-              <p className="muted" style={{ fontSize: '0.8rem' }}>
-                For USB or Bluetooth MIDI keyboards, open Cadence in Chrome, Edge, or Opera.
-              </p>
-            )}
-            {bleError && (
-              <p className="muted" style={{ fontSize: '0.8rem' }}>
-                {bleError}
-              </p>
-            )}
-            <div
-              className={`feedback-banner ${
-                activeKeyLabels.length > 0 || anyMidiConnected ? 'is-success' : 'is-info'
-              }`}
-            >
-              <span aria-hidden="true">
-                {activeKeyLabels.length > 0 ? '✓' : anyMidiConnected ? '🎹' : '♪'}
-              </span>
-              <span>
-                {activeKeyLabels.length > 0
-                  ? `Hearing ${activeKeyLabels.join(' + ')} — your keyboard works great!`
-                  : anyMidiConnected
-                    ? 'Keyboard connected! Press any key to test.'
-                    : 'No keyboard plugged in yet — you can also click/tap the on-screen keys anytime.'}
-              </span>
+                  )}
+                  {bleSupported &&
+                    (bleStatus === 'connected' ? (
+                      <>
+                        <span className="status-pill is-connected">
+                          <span className="badge-dot" aria-hidden="true" />
+                          Paired: {bleDeviceName}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={onDisconnectBle}
+                        >
+                          Disconnect
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={bleStatus === 'connecting'}
+                        onClick={onConnectBle}
+                      >
+                        {bleStatus === 'connecting' ? 'Pairing…' : 'Pair Bluetooth MIDI (FM-1)'}
+                      </button>
+                    ))}
+                </div>
+                {!midiSupported && !bleSupported && (
+                  <p className="muted" style={{ fontSize: '0.78rem', marginBlockStart: '0.25rem' }}>
+                    For USB or Bluetooth MIDI keyboards, open Cadence in Chrome, Edge, or Opera.
+                  </p>
+                )}
+                {bleError && (
+                  <p className="muted" style={{ fontSize: '0.78rem', marginBlockStart: '0.25rem' }}>
+                    {bleError}
+                  </p>
+                )}
+                {fm1Detected && keyboardLayout !== '27-fm1' && (
+                  <div className="feedback-banner is-success" style={{ marginBlockStart: '0.4rem' }}>
+                    <span>M-VAVE FM-1 detected!</span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onKeyboardLayoutChange('27-fm1')}
+                    >
+                      Switch to 27-Key FM-1 View
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="radio-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-              <label className="radio-card">
-                <input
-                  type="radio"
-                  name="simple-keyboard-layout"
-                  value="37-keys"
-                  checked={keyboardLayout === '37-keys'}
-                  onChange={() => onKeyboardLayoutChange('37-keys')}
-                />
-                <span>37 Keys (Full View)</span>
-              </label>
-              <label className="radio-card">
-                <input
-                  type="radio"
-                  name="simple-keyboard-layout"
-                  value="27-fm1"
-                  checked={keyboardLayout === '27-fm1'}
-                  onChange={() => onKeyboardLayoutChange('27-fm1')}
-                />
-                <span>27 Keys (M-VAVE FM-1)</span>
-              </label>
+            {/* Step 2: Press any key to test */}
+            <div className="setup-step-row">
+              <span className={`setup-step-num ${hasTestedKey ? 'is-done' : ''}`}>
+                {hasTestedKey ? '✓' : '2'}
+              </span>
+              <div className="setup-step-body">
+                <strong>Press Any Key to Test</strong>
+                <span className="muted" style={{ fontSize: '0.78rem', display: 'block' }}>
+                  {activeKeyLabels.length > 0
+                    ? `Hearing ${activeKeyLabels.join(' + ')} — your keys work great!`
+                    : hasTestedKey
+                      ? 'Key signal confirmed! Ready to play.'
+                      : 'Press a key on your MIDI keyboard (or tap a key on screen) to test.'}
+                </span>
+              </div>
             </div>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={synthEnabled}
-                onChange={(e) => onSynthEnabledChange(e.target.checked)}
-              />
-              <span>Play piano sound from this device (uncheck if listening to FM-1 speakers)</span>
-            </label>
+
+            {/* Step 3: Audio routing & Keyboard Size */}
+            <div className="setup-step-row">
+              <span className="setup-step-num is-done">3</span>
+              <div className="setup-step-body">
+                <strong>Choose Your Sound &amp; Key View</strong>
+                <div
+                  className="radio-cards"
+                  style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginBlockStart: '0.35rem' }}
+                >
+                  <label className="radio-card">
+                    <input
+                      type="radio"
+                      name="simple-audio-route"
+                      checked={synthEnabled}
+                      onChange={() => onSynthEnabledChange(true)}
+                    />
+                    <span>Hear Cadence Piano</span>
+                  </label>
+                  <label className="radio-card">
+                    <input
+                      type="radio"
+                      name="simple-audio-route"
+                      checked={!synthEnabled}
+                      onChange={() => onSynthEnabledChange(false)}
+                    />
+                    <span>Hear FM-1 Speakers Only</span>
+                  </label>
+                </div>
+                <div
+                  className="radio-cards"
+                  style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginBlockStart: '0.35rem' }}
+                >
+                  <label className="radio-card">
+                    <input
+                      type="radio"
+                      name="simple-keyboard-layout"
+                      value="37-keys"
+                      checked={keyboardLayout === '37-keys'}
+                      onChange={() => onKeyboardLayoutChange('37-keys')}
+                    />
+                    <span>37 Keys (Full View)</span>
+                  </label>
+                  <label className="radio-card">
+                    <input
+                      type="radio"
+                      name="simple-keyboard-layout"
+                      value="27-fm1"
+                      checked={keyboardLayout === '27-fm1'}
+                      onChange={() => onKeyboardLayoutChange('27-fm1')}
+                    />
+                    <span>27 Keys (M-VAVE FM-1)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
           </section>
 
           {/* 2. Look & Feel */}

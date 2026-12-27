@@ -53,6 +53,7 @@ export interface PersistedState {
   songMastery: Record<string, SongMasteryRecord>;
   srsDeck: SrsCard[];
   dailyLog: DailyPracticeLog;
+  practiceSecondsByDate: Record<string, number>;
 }
 
 const STORAGE_KEY = 'cadence:progress:v1';
@@ -83,6 +84,7 @@ function createDefaultState(): PersistedState {
     songMastery: {},
     srsDeck: createDefaultSrsDeck(),
     dailyLog: {},
+    practiceSecondsByDate: {},
   };
 }
 
@@ -190,6 +192,14 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
           : defaults.srsDeck,
       dailyLog:
         parsed.dailyLog && typeof parsed.dailyLog === 'object' ? parsed.dailyLog : {},
+      practiceSecondsByDate:
+        parsed.practiceSecondsByDate && typeof parsed.practiceSecondsByDate === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.practiceSecondsByDate).filter(
+                ([k, v]) => typeof k === 'string' && typeof v === 'number' && v >= 0 && v <= 86400,
+              ),
+            )
+          : {},
     };
   } catch {
     return defaults;
@@ -260,7 +270,13 @@ export function useLocalProgress() {
     <
       K extends keyof Omit<
         PersistedState,
-        'completedLessonIds' | 'quizStats' | 'srsDeck' | 'dailyLog' | 'importedSongs' | 'songMastery'
+        | 'completedLessonIds'
+        | 'quizStats'
+        | 'srsDeck'
+        | 'dailyLog'
+        | 'importedSongs'
+        | 'songMastery'
+        | 'practiceSecondsByDate'
       >,
     >(
       key: K,
@@ -270,6 +286,24 @@ export function useLocalProgress() {
     },
     [],
   );
+
+  const recordPracticeSeconds = useCallback((seconds: number) => {
+    if (seconds <= 0) return;
+    setState((prev) => {
+      const today = toLocalIsoDate();
+      const nextMap: Record<string, number> = {
+        ...prev.practiceSecondsByDate,
+        [today]: Math.min(86400, (prev.practiceSecondsByDate[today] ?? 0) + seconds),
+      };
+      const keys = Object.keys(nextMap).sort();
+      if (keys.length > 21) {
+        for (const oldKey of keys.slice(0, keys.length - 21)) {
+          delete nextMap[oldKey];
+        }
+      }
+      return { ...prev, practiceSecondsByDate: nextMap };
+    });
+  }, []);
 
   const saveCustomProgression = useCallback((prog: ProgressionDef) => {
     setState((prev) => {
@@ -355,6 +389,7 @@ export function useLocalProgress() {
       songMastery: {},
       srsDeck: createDefaultSrsDeck(),
       dailyLog: {},
+      practiceSecondsByDate: {},
     }));
   }, []);
 
@@ -363,6 +398,7 @@ export function useLocalProgress() {
     markLessonComplete,
     recordQuizResult,
     updatePreference,
+    recordPracticeSeconds,
     saveCustomProgression,
     deleteCustomProgression,
     addImportedSong,

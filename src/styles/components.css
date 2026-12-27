@@ -2597,6 +2597,124 @@
     }
   }
 
+  /* Wave-17: Practice Goal Ring, Hand Toggle, Falling-Notes Hand Legend, 3-Step Setup & Print Poster */
+  .practice-goal-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.18rem 0.6rem 0.18rem 0.3rem;
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in oklab, var(--color-surface) 88%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-border-strong) 65%, var(--color-border));
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--color-ink-secondary);
+
+    &.is-met {
+      border-color: var(--color-success);
+      color: var(--color-ink);
+      background-color: color-mix(in oklab, var(--color-success) 16%, var(--color-surface));
+    }
+  }
+
+  .goal-ring-svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .goal-ring-track {
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 2.6;
+    opacity: 0.45;
+  }
+
+  .goal-ring-fill {
+    fill: none;
+    stroke: var(--color-success);
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 220ms ease;
+  }
+
+  .goal-streak-badge {
+    padding: 0.05rem 0.35rem;
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in oklab, var(--color-accent) 20%, var(--color-surface));
+    color: var(--color-ink);
+    font-size: 0.7rem;
+  }
+
+  .hand-guide-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .hand-side-toggle .chip {
+    min-block-size: 1.75rem;
+    padding-block: 0.18rem;
+    padding-inline: 0.55rem;
+    font-size: 0.72rem;
+  }
+
+  .hand-roll-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-block-start: 0.35rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in oklab, var(--color-canvas) 82%, var(--color-surface));
+    border: 1px solid var(--color-border);
+  }
+
+  .setup-step-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in oklab, var(--color-canvas) 82%, var(--color-surface));
+    border: 1px solid var(--color-border);
+  }
+
+  .setup-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.55rem;
+    block-size: 1.55rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    background-color: var(--color-subtle);
+    color: var(--color-ink);
+    border: 1px solid var(--color-border-strong);
+
+    &.is-done {
+      background-color: var(--color-success);
+      color: #062118;
+      border-color: var(--color-success);
+    }
+  }
+
+  .setup-step-body {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+
+    & > strong {
+      font-size: 0.88rem;
+    }
+  }
+
+  .print-only-cheatsheet {
+    display: none;
+  }
+
   .easy-mood-card {
     display: flex;
     flex-direction: column;
@@ -2653,6 +2771,30 @@
 
     .muted {
       color: #444444 !important;
+    }
+
+    .print-only-cheatsheet {
+      display: block !important;
+      margin-block-start: 1rem;
+      padding: 0.75rem;
+      border: 1px solid #999999;
+      border-radius: 8px;
+      background: #ffffff !important;
+      color: #111111 !important;
+    }
+
+    .print-cheat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-block: 0.75rem;
+    }
+
+    .print-cheat-card {
+      padding: 0.5rem;
+      border: 1px solid #cccccc;
+      border-radius: 6px;
+      font-size: 0.85rem;
     }
   }
 
