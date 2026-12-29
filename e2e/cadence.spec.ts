@@ -27,11 +27,16 @@ test.describe('Cadence E2E & Visual QA', () => {
     );
     expect(desktopOverflow).toBe(true);
 
-    // Simple Mode: Start Here interactive 4-step guide + Hand Finger Guide SVG + Daily Practice Goal Ring
+    // Simple Mode: Start Here interactive 4-step guide + Hand Finger Guide SVG + Clickable Daily Goal Ring & 7-Day Dots
     await expect(page.getByRole('tab')).toHaveCount(4);
     await expect(page.getByText('Find Your Home Key (Middle C)')).toBeVisible();
     await expect(page.locator('svg.hand-guide-svg')).toBeVisible();
     await expect(page.locator('.practice-goal-pill')).toBeVisible();
+    await expect(page.locator('.week-dots-strip .week-dot')).toHaveCount(7);
+    await page.locator('.practice-goal-pill').click();
+    await expect(page.locator('.practice-goal-pill')).toContainText('/ 10 min');
+    await page.locator('.practice-goal-pill').click();
+    await page.locator('.practice-goal-pill').click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-start.png`, fullPage: true });
 
@@ -54,9 +59,10 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: 'Pulse: On' }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
 
-    // Simple Mode: Big Piano Zen Mode toggle
+    // Simple Mode: Big Piano Zen Mode toggle + Jam Chord Trail
     await page.getByRole('button', { name: '⛶ Big Piano' }).click();
     await expect(page.getByRole('button', { name: '✕ Exit Big Piano' })).toBeVisible();
+    await expect(page.getByText('Jam Chord Trail:')).toBeVisible();
     await page.waitForTimeout(140);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-big-piano.png`, fullPage: true });
     await page.getByRole('button', { name: '✕ Exit Big Piano' }).click();
@@ -91,10 +97,19 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-chords.png`, fullPage: true });
 
-    // Simple Mode: Play Songs (calm starter view + Song Preview + Two-Hand legend + Learn 4 Bars at a Time)
+    // Simple Mode: Play Songs (calm starter view + Saved Songs + White Keys Only + Song Preview + Parts)
     await page.getByRole('tab', { name: 'Play Songs' }).click();
     await expect(page.getByRole('button', { name: '▶ Play Song' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Preview Ode to Joy' })).toBeVisible();
+    await page.getByRole('button', { name: 'Save Ode to Joy' }).click();
+    await expect(page.getByRole('button', { name: '★ Saved (1)' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove Ode to Joy from Saved' }).click();
+    await page.locator('.preset-card', { hasText: '600 AD Wind Ballad' }).click();
+    await expect(page.getByRole('button', { name: 'White Keys Only' })).toBeVisible();
+    await page.getByRole('button', { name: 'White Keys Only' }).click();
+    await expect(page.getByRole('button', { name: '✓ White Keys Only' })).toBeVisible();
+    await page.getByRole('button', { name: '✓ White Keys Only' }).click();
+    await page.locator('.preset-card', { hasText: 'Ode to Joy' }).click();
     await expect(page.getByRole('button', { name: 'One Hand (Easiest)' })).toBeVisible();
     await expect(page.getByText('Learn 4 Bars at a Time')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Part 1' })).toBeVisible();
@@ -122,6 +137,10 @@ test.describe('Cadence E2E & Visual QA', () => {
     await page.getByRole('button', { name: /Peek Hint/ }).click();
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${QA_DIR}/desktop-simple-echo.png`, fullPage: true });
+    await page.getByRole('button', { name: /Find the Key!/ }).click();
+    await expect(page.getByRole('button', { name: /Start 60s Warm-Up/ })).toBeVisible();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${QA_DIR}/desktop-simple-warmup.png`, fullPage: true });
 
     // Simple Mode: Connect Keyboard & Settings modal (3-step FM-1 setup check)
     await page.getByRole('button', { name: 'Settings', exact: true }).click();

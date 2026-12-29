@@ -20,6 +20,7 @@ import {
   type IndependenceKeyGuide,
 } from './HandIndependenceLab';
 import { EchoTuneGame } from './EchoTuneGame';
+import { FindKeyWarmup } from './FindKeyWarmup';
 import type { LiveNoteEvent } from './PhraseLooper';
 
 export type LearnSubView = 'lessons' | 'scales' | 'independence';
@@ -46,6 +47,8 @@ interface LessonsAndScalesProps {
   onAnnounce: (msg: string) => void;
   simpleMode?: boolean;
   onSwitchToFullStudio?: () => void;
+  findKeyBestScore?: number;
+  onNewFindKeyBestScore?: (score: number) => void;
 }
 
 export function LessonsAndScales({
@@ -70,10 +73,12 @@ export function LessonsAndScales({
   onAnnounce,
   simpleMode = false,
   onSwitchToFullStudio,
+  findKeyBestScore = 0,
+  onNewFindKeyBestScore,
 }: LessonsAndScalesProps) {
   const [subView, setSubView] = useState<LearnSubView>('lessons');
   const [trackFilter, setTrackFilter] = useState<'all' | LessonTrack>('all');
-  const [simpleViewMode, setSimpleViewMode] = useState<'starter' | 'all' | 'echo'>('starter');
+  const [simpleViewMode, setSimpleViewMode] = useState<'starter' | 'all' | 'echo' | 'warmup'>('starter');
   const [echoHintMidi, setEchoHintMidi] = useState<number | null>(null);
   const [lessonId, setLessonId] = useState(LESSONS[0].id);
   const [stepIndex, setStepIndex] = useState(0);
@@ -115,7 +120,7 @@ export function LessonsAndScales({
 
   useEffect(() => {
     onSubViewChange(subView);
-    if (simpleMode && simpleViewMode === 'echo') {
+    if (simpleMode && (simpleViewMode === 'echo' || simpleViewMode === 'warmup')) {
       onHighlightScale(null);
       onHighlightIndependence?.(null);
       if (echoHintMidi !== null) {
@@ -287,12 +292,26 @@ export function LessonsAndScales({
               type="button"
               className="chip"
               aria-pressed={simpleViewMode === 'echo'}
-              onClick={() => setSimpleViewMode('echo')}
+              onClick={() => {
+                setEchoHintMidi(null);
+                setSimpleViewMode('echo');
+              }}
             >
               🎵 Echo the Tune
             </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={simpleViewMode === 'warmup'}
+              onClick={() => {
+                setEchoHintMidi(null);
+                setSimpleViewMode('warmup');
+              }}
+            >
+              ⚡ Find the Key!
+            </button>
           </div>
-          {simpleViewMode !== 'echo' && (
+          {simpleViewMode !== 'echo' && simpleViewMode !== 'warmup' && (
             <div style={{ minInlineSize: '180px', flex: '0 1 240px' }}>
               <div className="muted" style={{ fontSize: '0.76rem', marginBlockEnd: '0.2rem' }}>
                 {simpleShowAllLessons
@@ -319,6 +338,14 @@ export function LessonsAndScales({
         {simpleViewMode === 'echo' ? (
           <EchoTuneGame
             lastPressedMidi={lastPressedMidi}
+            onHighlightHintMidi={setEchoHintMidi}
+            onAnnounce={onAnnounce}
+          />
+        ) : simpleViewMode === 'warmup' ? (
+          <FindKeyWarmup
+            lastPressedMidi={lastPressedMidi}
+            bestScore={findKeyBestScore}
+            onNewBestScore={(s) => onNewFindKeyBestScore?.(s)}
             onHighlightHintMidi={setEchoHintMidi}
             onAnnounce={onAnnounce}
           />

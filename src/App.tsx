@@ -50,6 +50,7 @@ import { useTheme } from './hooks/useTheme';
 import { computePracticeAchievements } from './music/achievements';
 import {
   computeDailyPracticeGoal,
+  cycleDailyGoalMinutes,
   type SafeJamGuide,
 } from './music/beginnerCoach';
 import type { FlowScoreSummary } from './music/flowScoring';
@@ -554,8 +555,8 @@ export function App() {
 
   const achievements = useMemo(() => computePracticeAchievements(progress), [progress]);
   const dailyPracticeGoal = useMemo(
-    () => computeDailyPracticeGoal(progress.practiceSecondsByDate, 5),
-    [progress.practiceSecondsByDate],
+    () => computeDailyPracticeGoal(progress.practiceSecondsByDate, progress.dailyGoalMinutes),
+    [progress.dailyGoalMinutes, progress.practiceSecondsByDate],
   );
 
   const handleApplyQuickProfile = useCallback(
@@ -1380,6 +1381,11 @@ export function App() {
               practiceNotes={practiceNotes}
               anyMidiConnected={midi.anyInputConnected}
               practiceGoal={dailyPracticeGoal}
+              onCycleDailyGoal={() => {
+                const next = cycleDailyGoalMinutes(progress.dailyGoalMinutes);
+                updatePreference('dailyGoalMinutes', next);
+                announce(`Daily practice goal set to ${next} minutes`);
+              }}
               onConsumeRolledNotes={consumeRolledNotes}
               onHighlightTarget={setBeginnerGuide}
               onPlaybackNotesChange={setPlaybackNotes}
@@ -1706,6 +1712,8 @@ export function App() {
               onAnnounce={announce}
               simpleMode={isSimpleMode}
               onSwitchToFullStudio={() => handleSetUiMode('studio')}
+              findKeyBestScore={progress.findKeyBestScore}
+              onNewFindKeyBestScore={(score) => updatePreference('findKeyBestScore', score)}
             />
           )}
 
@@ -1816,6 +1824,15 @@ export function App() {
             simpleMode={isSimpleMode}
             bigPianoMode={bigPianoMode}
             onToggleBigPiano={() => setBigPianoMode((v) => !v)}
+            onSaveCapturedLoop={(chords) => {
+              updatePreference('customEasyLoop', chords.slice(0, 4));
+              setBigPianoMode(false);
+              setActiveTab('chords');
+              setSharedBanner(
+                `Saved your jam (${chords.map((c) => c.label).join(' → ')}) to ★ My Custom Loop!`,
+              );
+              announce('Saved captured jam chords to My Custom Loop');
+            }}
           />
 
           <PianoKeyboard

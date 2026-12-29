@@ -261,6 +261,13 @@ export function buildSongChunks(totalBars: number, barsPerChunk = 4): SongChunkP
   return parts;
 }
 
+export interface WeekDayDot {
+  iso: string;
+  letter: string;
+  active: boolean;
+  isToday: boolean;
+}
+
 export interface DailyPracticeGoalSummary {
   todaySeconds: number;
   todayMinutes: number;
@@ -268,7 +275,10 @@ export interface DailyPracticeGoalSummary {
   pct: number;
   streakDays: number;
   goalMet: boolean;
+  weekDays: WeekDayDot[];
 }
+
+const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 
 export function computeDailyPracticeGoal(
   secondsByDate: Readonly<Record<string, number>>,
@@ -295,6 +305,20 @@ export function computeDailyPracticeGoal(
     cursor.setDate(cursor.getDate() - 1);
   }
 
+  // Last 7 days ending today for calm visual streak dots
+  const weekDays: WeekDayDot[] = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(now.getTime());
+    d.setDate(d.getDate() - offset);
+    const iso = fmt(d);
+    weekDays.push({
+      iso,
+      letter: WEEKDAY_LETTERS[d.getDay()],
+      active: (secondsByDate[iso] ?? 0) >= 30,
+      isToday: offset === 0,
+    });
+  }
+
   return {
     todaySeconds,
     todayMinutes,
@@ -302,6 +326,7 @@ export function computeDailyPracticeGoal(
     pct,
     streakDays,
     goalMet: todaySeconds >= goalSeconds,
+    weekDays,
   };
 }
 
@@ -363,4 +388,23 @@ export function deriveSafeScaleForLoop(
     homePc: root,
     safeScalePcs: intervals.map((st) => normalizePc(root + st)),
   };
+}
+
+const WHITE_KEY_MIDIS = [60, 62, 64, 65, 67, 69, 71] as const;
+const ALL_OCTAVE_MIDIS = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71] as const;
+
+export function pickNextWarmupKey(
+  prevMidi?: number,
+  includeBlack = false,
+  rng: () => number = Math.random,
+): number {
+  const pool = includeBlack ? ALL_OCTAVE_MIDIS : WHITE_KEY_MIDIS;
+  const filtered = pool.filter((m) => m !== prevMidi);
+  return filtered[Math.floor(rng() * filtered.length)] ?? pool[0];
+}
+
+export function cycleDailyGoalMinutes(current: 5 | 10 | 15): 5 | 10 | 15 {
+  if (current === 5) return 10;
+  if (current === 10) return 15;
+  return 5;
 }

@@ -89,6 +89,7 @@ interface BeginnerHomeProps {
   practiceNotes: ReadonlySet<number>;
   anyMidiConnected: boolean;
   practiceGoal?: DailyPracticeGoalSummary;
+  onCycleDailyGoal?: () => void;
   onConsumeRolledNotes: () => void;
   onHighlightTarget: (target: BeginnerGuideTarget | null) => void;
   onPlaybackNotesChange: (midis: number[]) => void;
@@ -103,6 +104,7 @@ export function BeginnerHome({
   practiceNotes,
   anyMidiConnected,
   practiceGoal,
+  onCycleDailyGoal,
   onConsumeRolledNotes,
   onHighlightTarget,
   onPlaybackNotesChange,
@@ -211,31 +213,47 @@ export function BeginnerHome({
                 const circ = 2 * Math.PI * r;
                 const offset = circ * (1 - practiceGoal.pct / 100);
                 return (
-                  <span
-                    className={`practice-goal-pill ${practiceGoal.goalMet ? 'is-met' : ''}`}
-                    aria-label={`Daily practice goal: ${practiceGoal.todayMinutes} of ${practiceGoal.goalMinutes} minutes`}
-                  >
-                    <svg width="24" height="24" viewBox="0 0 24 24" className="goal-ring-svg" aria-hidden="true">
-                      <circle cx="12" cy="12" r={r} className="goal-ring-track" />
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r={r}
-                        className="goal-ring-fill"
-                        strokeDasharray={circ}
-                        strokeDashoffset={offset}
-                        transform="rotate(-90 12 12)"
-                      />
-                    </svg>
-                    <span>
-                      {practiceGoal.goalMet
-                        ? `✓ ${practiceGoal.goalMinutes}m Goal!`
-                        : `${practiceGoal.todayMinutes} / ${practiceGoal.goalMinutes} min today`}
+                  <>
+                    <button
+                      type="button"
+                      className={`practice-goal-pill ${practiceGoal.goalMet ? 'is-met' : ''}`}
+                      title="Click to switch daily goal (5, 10, or 15 min)"
+                      aria-label={`Daily practice goal: ${practiceGoal.todayMinutes} of ${practiceGoal.goalMinutes} minutes. Click to change target.`}
+                      onClick={() => onCycleDailyGoal?.()}
+                    >
+                      <svg width="24" height="24" viewBox="0 0 24 24" className="goal-ring-svg" aria-hidden="true">
+                        <circle cx="12" cy="12" r={r} className="goal-ring-track" />
+                        <circle
+                          cx="12"
+                          cy="12"
+                          r={r}
+                          className="goal-ring-fill"
+                          strokeDasharray={circ}
+                          strokeDashoffset={offset}
+                          transform="rotate(-90 12 12)"
+                        />
+                      </svg>
+                      <span>
+                        {practiceGoal.goalMet
+                          ? `✓ ${practiceGoal.goalMinutes}m Goal!`
+                          : `${practiceGoal.todayMinutes} / ${practiceGoal.goalMinutes} min today`}
+                      </span>
+                      {practiceGoal.streakDays > 0 && (
+                        <span className="goal-streak-badge">🔥 {practiceGoal.streakDays}d</span>
+                      )}
+                    </button>
+                    <span className="week-dots-strip" aria-label="Last 7 days practice streak">
+                      {practiceGoal.weekDays.map((day) => (
+                        <span
+                          key={day.iso}
+                          className={`week-dot ${day.active ? 'is-active' : ''} ${day.isToday ? 'is-today' : ''}`}
+                          title={`${day.iso}: ${day.active ? 'Practiced' : 'No practice yet'}`}
+                        >
+                          {day.letter}
+                        </span>
+                      ))}
                     </span>
-                    {practiceGoal.streakDays > 0 && (
-                      <span className="goal-streak-badge">🔥 {practiceGoal.streakDays}d</span>
-                    )}
-                  </span>
+                  </>
                 );
               })()}
             </div>

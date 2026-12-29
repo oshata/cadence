@@ -55,6 +55,8 @@ export interface PersistedState {
   srsDeck: SrsCard[];
   dailyLog: DailyPracticeLog;
   practiceSecondsByDate: Record<string, number>;
+  dailyGoalMinutes: 5 | 10 | 15;
+  findKeyBestScore: number;
   customEasyLoop: BeginnerSongLoopChord[];
 }
 
@@ -87,6 +89,8 @@ function createDefaultState(): PersistedState {
     srsDeck: createDefaultSrsDeck(),
     dailyLog: {},
     practiceSecondsByDate: {},
+    dailyGoalMinutes: 5,
+    findKeyBestScore: 0,
     customEasyLoop: [],
   };
 }
@@ -203,6 +207,14 @@ export function sanitizePersistedState(parsed: Partial<PersistedState>): Persist
               ),
             )
           : {},
+      dailyGoalMinutes:
+        parsed.dailyGoalMinutes === 10 || parsed.dailyGoalMinutes === 15
+          ? parsed.dailyGoalMinutes
+          : 5,
+      findKeyBestScore:
+        typeof parsed.findKeyBestScore === 'number' && parsed.findKeyBestScore >= 0
+          ? Math.min(999, Math.round(parsed.findKeyBestScore))
+          : 0,
       customEasyLoop: Array.isArray(parsed.customEasyLoop)
         ? parsed.customEasyLoop
             .filter(

@@ -160,7 +160,7 @@ export function FallingNotesControls({
   const [categoryFilter, setCategoryFilter] = useState<SongCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SongSortMode>('default');
-  const [simpleShowAll, setSimpleShowAll] = useState(false);
+  const [simpleFilter, setSimpleFilter] = useState<'starters' | 'saved' | 'all'>('starters');
   const [doneChunksBySong, setDoneChunksBySong] = useState<Record<string, number[]>>({});
   const [previewingSongId, setPreviewingSongId] = useState<string | null>(null);
   const previewTimersRef = useRef<number[]>([]);
@@ -346,7 +346,15 @@ export function FallingNotesControls({
 
   if (simpleMode) {
     const starterSongs = allSongs.filter((s) => s.level === 'Beginner');
-    const simpleList = simpleShowAll ? allSongs : starterSongs.length > 0 ? starterSongs : allSongs;
+    const savedSongs = allSongs.filter((s) => favoriteSet.has(s.id));
+    const simpleList =
+      simpleFilter === 'saved'
+        ? savedSongs
+        : simpleFilter === 'all'
+          ? allSongs
+          : starterSongs.length > 0
+            ? starterSongs
+            : allSongs;
     const speedWord =
       session.tempoScale <= 0.75
         ? 'Slow & Relaxed'
@@ -367,16 +375,24 @@ export function FallingNotesControls({
                   <button
                     type="button"
                     className="chip"
-                    aria-pressed={!simpleShowAll}
-                    onClick={() => setSimpleShowAll(false)}
+                    aria-pressed={simpleFilter === 'starters'}
+                    onClick={() => setSimpleFilter('starters')}
                   >
                     Easy Starters ({starterSongs.length})
                   </button>
                   <button
                     type="button"
                     className="chip"
-                    aria-pressed={simpleShowAll}
-                    onClick={() => setSimpleShowAll(true)}
+                    aria-pressed={simpleFilter === 'saved'}
+                    onClick={() => setSimpleFilter('saved')}
+                  >
+                    ★ Saved ({savedSongs.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={simpleFilter === 'all'}
+                    onClick={() => setSimpleFilter('all')}
                   >
                     All Songs ({allSongs.length})
                   </button>
@@ -388,9 +404,16 @@ export function FallingNotesControls({
               </p>
 
               <div className="progression-presets songs-grid-scroll songs-grid-simple">
+                {simpleList.length === 0 && (
+                  <p className="muted" style={{ fontSize: '0.84rem', padding: '0.5rem' }}>
+                    No saved songs yet — click the <strong>☆</strong> icon on any song card to pin
+                    your favorites here!
+                  </p>
+                )}
                 {simpleList.map((s) => {
                   const stars = songMastery[s.id]?.stars ?? 0;
                   const isPreviewing = previewingSongId === s.id;
+                  const isFav = favoriteSet.has(s.id);
                   return (
                     <div key={s.id} className="preset-card-wrap">
                       <button
@@ -417,6 +440,19 @@ export function FallingNotesControls({
                         <span className="preset-name">{s.title}</span>
                         <span className="preset-roman">{s.composer}</span>
                       </button>
+                      {onToggleFavoriteSong && (
+                        <button
+                          type="button"
+                          className={`mini-icon-btn song-fav-btn ${isFav ? 'is-fav' : ''}`}
+                          aria-pressed={isFav}
+                          aria-label={isFav ? `Remove ${s.title} from Saved` : `Save ${s.title}`}
+                          title={isFav ? 'Saved' : 'Save song'}
+                          style={{ insetInlineEnd: '2.15rem' }}
+                          onClick={() => onToggleFavoriteSong(s.id)}
+                        >
+                          {isFav ? '★' : '☆'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`mini-icon-btn song-preview-btn ${isPreviewing ? 'is-active' : ''}`}
@@ -440,7 +476,7 @@ export function FallingNotesControls({
                 {song.title}
               </h2>
               <p className="muted">
-                {song.composer} · {song.level === 'Beginner' ? 'Easy' : 'Medium'}
+                {song.composer} · {song.level === 'Beginner' ? 'Easy' : 'Medium'} · {song.keyLabel}
               </p>
             </div>
 
@@ -451,6 +487,20 @@ export function FallingNotesControls({
               <button type="button" className="btn btn-secondary" onClick={onRestart}>
                 Start Over
               </button>
+              {(easyKeyShift !== 0 || session.transposeSemitones !== 0) && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-toggle"
+                  aria-pressed={session.transposeSemitones !== 0}
+                  onClick={() =>
+                    onTransposeChange(session.transposeSemitones === 0 ? easyKeyShift : 0)
+                  }
+                >
+                  {session.transposeSemitones !== 0
+                    ? '✓ White Keys Only'
+                    : 'White Keys Only'}
+                </button>
+              )}
             </div>
 
             <div className="field-block">

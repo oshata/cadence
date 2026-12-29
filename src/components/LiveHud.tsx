@@ -14,6 +14,7 @@ import { pianoEngine, type PianoPreset } from '../audio/pianoEngine';
 import type { BleMidiStatus, MidiStatus } from '../audio/midiController';
 import type { RecordedTake } from '../audio/wavRecorder';
 import type { LabelMode } from '../hooks/useLocalProgress';
+import type { BeginnerSongLoopChord } from '../music/beginnerCoach';
 import { detectChord } from '../music/chordDetector';
 import { classifyVelocity } from '../music/dynamics';
 import { getLayoutSpan, type KeyboardLayoutMode } from '../music/keyboardLayout';
@@ -67,6 +68,7 @@ interface LiveHudProps {
   simpleMode?: boolean;
   bigPianoMode?: boolean;
   onToggleBigPiano?: () => void;
+  onSaveCapturedLoop?: (chords: BeginnerSongLoopChord[]) => void;
 }
 
 function friendlyMoodTag(fullName: string): string {
@@ -125,6 +127,7 @@ export function LiveHud({
   simpleMode = false,
   bigPianoMode = false,
   onToggleBigPiano,
+  onSaveCapturedLoop,
 }: LiveHudProps) {
   const [samplerProgress, setSamplerProgress] = useState(() =>
     pianoEngine.getSamplerProgress(),
@@ -135,6 +138,7 @@ export function LiveHud({
   const [isReplaying, setIsReplaying] = useState(false);
   const [beatPulseOn, setBeatPulseOn] = useState(false);
   const [pulseBeat, setPulseBeat] = useState(0);
+  const [capturedTrail, setCapturedTrail] = useState<BeginnerSongLoopChord[]>([]);
   const replayAudioRef = useRef<HTMLAudioElement | null>(null);
   const recTimerRef = useRef<number | null>(null);
 
@@ -221,6 +225,32 @@ export function LiveHud({
 
   const sortedActive = Array.from(activeNotes).sort((a, b) => a - b);
   const detected = detectChord(sortedActive);
+
+  // Capture rolling 4-chord history while jamming in Big Piano Zen Mode
+  useEffect(() => {
+    if (
+      !simpleMode ||
+      !bigPianoMode ||
+      !detected ||
+      detected.rootPc === undefined ||
+      !detected.qualityId
+    ) {
+      return;
+    }
+    const entry: BeginnerSongLoopChord = {
+      rootPc: detected.rootPc,
+      qualityId: detected.qualityId,
+      label: detected.fullName,
+      mood: friendlyMoodTag(detected.fullName) || 'Jam',
+    };
+    setCapturedTrail((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.rootPc === entry.rootPc && last.qualityId === entry.qualityId) {
+        return prev;
+      }
+      return [...prev, entry].slice(-4);
+    });
+  }, [bigPianoMode, detected, simpleMode]);
   const dynamic = lastVelocity !== null ? classifyVelocity(lastVelocity) : null;
   const endMidi = startMidi + getLayoutSpan(layoutMode);
 
@@ -329,6 +359,45 @@ export function LiveHud({
               </button>
             </div>
           </div>
+
+          {bigPianoMode && (
+            <div className="jam-trail-row" aria-label="Captured Big Piano chord history">
+              <div className="jam-trail-chords">
+                <span className="field-label">Jam Chord Trail:</span>
+                {capturedTrail.length === 0 ? (
+                  <span className="muted" style={{ fontSize: '0.8rem' }}>
+                    Play any chords below — your last 4 chords will appear here so you can save them!
+                  </span>
+                ) : (
+                  capturedTrail.map((ch, idx) => (
+                    <span key={`${ch.rootPc}-${ch.qualityId}-${idx}`} className="note-pill is-chord">
+                      {ch.label}
+                    </span>
+                  ))
+                )}
+              </div>
+              {capturedTrail.length > 0 && (
+                <div className="controls-row">
+                  {onSaveCapturedLoop && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onSaveCapturedLoop(capturedTrail)}
+                    >
+                      ★ Save to My Loop
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setCapturedTrail([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <>

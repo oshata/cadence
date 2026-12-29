@@ -2777,6 +2777,65 @@
     }
   }
 
+  /* Wave-21: 7-Day Streak Dots & Big Piano Chord Trail */
+  button.practice-goal-pill {
+    cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease;
+
+    &:hover {
+      border-color: var(--color-accent);
+    }
+  }
+
+  .week-dots-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+  }
+
+  .week-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    background-color: color-mix(in oklab, var(--color-surface) 82%, transparent);
+    color: var(--color-ink-muted);
+    border: 1px solid var(--color-border);
+
+    &.is-today {
+      border-color: var(--color-accent);
+      color: var(--color-ink);
+    }
+
+    &.is-active {
+      background-color: var(--color-success);
+      border-color: var(--color-success);
+      color: #052117;
+    }
+  }
+
+  .jam-trail-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.85rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .jam-trail-chords {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
   .easy-mood-card {
     display: flex;
     flex-direction: column;
